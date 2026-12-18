@@ -12,7 +12,16 @@ no keys needed) to C, on top of the MIT toolkit psprecomp (submodule, our fork
    segment-relative, unrelocated pointers into segment 1 are wrong.
 3. `scripts\gen.cmd --base 0x08804000` — builds the tool and emits `build/gen/ts_*.c`.
 4. `scripts\vsenv.cmd cmake --build build/win` — clang-cl + Ninja.
-5. Run: `cd work/disc && ..\..\build\win\reshadows.exe ..\boot_reloc.elf .`
+5. Run: `build\win\reshadows.exe --data G:/SelfRecomps/reshadows/work` (launcher; "Gioca" starts
+   the game in the same window). Debug: `--screen game|controls --shot out.bmp [--shot-frames N]`.
+
+## Platform layer (src/platform, C11, SDL3 static via FetchContent)
+- app.c: window, Kage-style launcher (user's choice: style A, no moon, modern), pause overlay (Esc/Guide).
+- input.c: SDL3 gamepads + keyboard, 3 bindings per PSP control, saved in pref path controls.cfg;
+  labels follow the pad family (Xbox / PlayStation / Nintendo / Steam Deck incl. L4 L5 R4 R5).
+- game.c: loads the relocated image, runs the game on a "psp-boot" thread; frames via
+  psp_display_read, input via psp_ctrl_set. The toolkit's Win32 window is no longer used.
+- text.c: stb_truetype (public domain/MIT) + Inter (OFL, assets/fonts).
 
 ## Rules
 - License MIT. No GPL code (PPSSPP/JPCSP only as an external oracle, never copied).

@@ -7,6 +7,17 @@ set(CMAKE_CXX_STANDARD 17)
 option(PSPRECOMP_REAL_THREADS "cooperative host threads (needed to reach gameplay)" ON)
 add_subdirectory(third_party/psprecomp EXCLUDE_FROM_ALL)
 
+# SDL3 (zlib): window, renderer, every controller, Steam Deck back buttons
+include(FetchContent)
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG release-3.4.22
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(SDL3)
+
 # Generated C from the user's BOOT.BIN (scripts/gen.ps1). Never committed.
 set(RS_GEN_DIR "${PROJECT_BINARY_DIR}/gen" CACHE PATH "generated C directory")
 file(GLOB RS_GEN_SRCS CONFIGURE_DEPENDS "${RS_GEN_DIR}/ts_*.c")
@@ -21,8 +32,12 @@ if(RS_GEN_SRCS)
         target_compile_options(rs_game PRIVATE -w -O1)
     endif()
 
-    add_executable(reshadows src/host/main.c)
-    target_link_libraries(reshadows PRIVATE rs_game psprecomp)
+    add_executable(reshadows WIN32
+        src/platform/app.c src/platform/game.c src/platform/input.c src/platform/text.c)
+    target_include_directories(reshadows PRIVATE third_party/stb)
+    target_link_libraries(reshadows PRIVATE rs_game psprecomp SDL3::SDL3-static)
+    add_custom_command(TARGET reshadows POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:reshadows>/assets)
 else()
     message(STATUS "ReShadows: no generated C in ${RS_GEN_DIR} -- run scripts/gen first")
 endif()

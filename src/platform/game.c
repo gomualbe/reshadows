@@ -1,0 +1,98 @@
+#include "game.h"
+
+#include <psprecomp/cpu.h>
+#include <psprecomp/ctors.h>
+#include <psprecomp/hle.h>
+#include <psprecomp/mem.h>
+#include <psprecomp/module.h>
+#include <psprecomp/render.h>
+
+#include <SDL3/SDL.h>
+#include <stdio.h>
+#include <string.h>
+
+void psp_recomp_register(void); /* generated ts_register.c */
+
+/* BOOT.BIN (ULES01237) relocated ahead of time by `allegrexrecomp relocate`
+ * to the standard user base: a flat image (text, data, bss). */
+#define RS_BASE        0x08804000u
+#define RS_ENTRY_OFF   0x001E8B14u /* module_start */
+#define RS_MODINFO_OFF 0x0038EE8Cu /* SceModuleInfo */
+#define RS_TEXT_END    0x0038E428u
+#define RS_IMAGE_SIZE  0x00469230u
+
+static char g_data[1024];
+static SDL_AtomicInt g_running;
+
+static void image_path(char *out, size_t n, const char *data) {
+    snprintf(out, n, "%s/boot_reloc.elf", data);
+}
+
+int rs_game_available(const char *data) {
+    char p[1100];
+    image_path(p, sizeof p, data);
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(p, &info) && info.size == RS_IMAGE_SIZE;
+}
+
+static int load_image(const char *path, psp_module *m) {
+    size_t n = 0;
+    void *buf = SDL_LoadFile(path, &n);
+    if (!buf || n != RS_IMAGE_SIZE) { SDL_free(buf); return -1; }
+    psp_mem_map_module(RS_BASE, RS_IMAGE_SIZE);
+    int rc = psp_mem_write_block(RS_BASE, buf, RS_IMAGE_SIZE);
+    SDL_free(buf);
+    if (rc != 0) return -1;
+    memset(m, 0, sizeof *m);
+    m->base = RS_BASE;
+    m->image_end = RS_BASE + RS_IMAGE_SIZE;
+    m->entry = RS_BASE + RS_ENTRY_OFF;
+    m->gp = psp_read32(RS_BASE + RS_MODINFO_OFF + 32);
+    uint32_t t;
+    int count;
+    if (psp_ctors_find(RS_BASE + 0x41C000u, RS_BASE + 0x41C680u, RS_BASE, RS_BASE + RS_TEXT_END, &t, &count) == 0) {
+        m->ctors = t;
+        m->nctors = count;
+    }
+    return 0;
+}
+
+static int SDLCALL boot_thread(void *unused) {
+    (void)unused;
+    char img[1100], disc[1100];
+    image_path(img, sizeof img, g_data);
+    snprintf(disc, sizeof disc, "%s/disc", g_data);
+    psp_module m;
+    if (psp_mem_init() != 0 || load_image(img, &m) != 0) {
+        fprintf(stderr, "ReShadows: cannot load %s\n", img);
+        SDL_SetAtomicInt(&g_running, 0);
+        return 1;
+    }
+    psp_cpu_reset();
+    psp_hle_init();
+    psp_io_set_root(disc);
+    psp_recomp_register();
+    fprintf(stderr, "ReShadows: entry 0x%08X, %d constructors\n", m.entry, m.nctors);
+    psp_module_start_args(&m, "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN");
+    for (;;) psp_threadman_yield(); /* the game's own threads do the rest */
+    return 0;
+}
+
+int rs_game_start(const char *data) {
+    if (SDL_GetAtomicInt(&g_running)) return 0;
+    SDL_strlcpy(g_data, data, sizeof g_data);
+    SDL_SetAtomicInt(&g_running, 1);
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void *)boot_thread);
+    SDL_SetStringProperty(props, SDL_PROP_THREAD_CREATE_NAME_STRING, "psp-boot");
+    SDL_SetNumberProperty(props, SDL_PROP_THREAD_CREATE_STACKSIZE_NUMBER, 16 << 20);
+    SDL_Thread *t = SDL_CreateThreadWithProperties(props);
+    SDL_DestroyProperties(props);
+    if (!t) { SDL_SetAtomicInt(&g_running, 0); return -1; }
+    SDL_DetachThread(t);
+    return 0;
+}
+
+int rs_game_running(void) { return SDL_GetAtomicInt(&g_running); }
+int rs_game_frame(uint32_t *px) { return rs_game_running() ? psp_display_read(px) : -1; }
+void rs_game_input(uint32_t b, uint8_t ax, uint8_t ay) { psp_ctrl_set(b, ax, ay); }
