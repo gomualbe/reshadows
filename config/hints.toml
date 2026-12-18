@@ -1,0 +1,8 @@
+# ReShadows recompiler hints for Tenchu: Shadow Assassins (ULES01237).
+# Analysis results only -- no game code or data.
+
+# Vertex-position decode at 0x08B71A74: `jr $t3` picks one of three loaders
+# (packed s8, s16, float) by the vertex format. No branch reaches the rungs,
+# so they have to be named to be dispatch targets.
+[[label]]
+at = [0x08B71A98, 0x08B71AB0, 0x08B71AD0]

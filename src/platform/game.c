@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "game.h"
 
 #include <psprecomp/cpu.h>
@@ -70,6 +71,8 @@ static int SDLCALL boot_thread(void *unused) {
     psp_cpu_reset();
     psp_hle_init();
     psp_sysmem_set_heap(RS_BASE + RS_IMAGE_SIZE, 0);  /* above text+data+bss */
+    psp_threadman_set_pacing(getenv("RS_NOPACE") == NULL);
+    { const char *w = getenv("RS_WATCH_WRITE"); if (w) psp_mem_watch_write((uint32_t)strtoul(w, NULL, 16)); }
     psp_io_set_root(g_data);   /* disc0:/X maps to <data>/disc/X */
     psp_recomp_register();
     fprintf(stderr, "ReShadows: entry 0x%08X, %d constructors\n", m.entry, m.nctors);
@@ -102,4 +105,15 @@ void rs_game_debug_dump(void) {
 
 int rs_game_running(void) { return SDL_GetAtomicInt(&g_running); }
 int rs_game_frame(uint32_t *px) { return rs_game_running() ? psp_display_read(px) : -1; }
-void rs_game_input(uint32_t b, uint8_t ax, uint8_t ay) { psp_ctrl_set(b, ax, ay); }
+/* RS_AUTOPRESS=1: a test aid for unattended runs. Taps START, then CROSS,
+ * for a few frames every two seconds, so a run walks through menus. */
+void rs_game_input(uint32_t b, uint8_t ax, uint8_t ay) {
+    static int auto_on = -1;
+    static unsigned n;
+    if (auto_on < 0) auto_on = getenv("RS_AUTOPRESS") != NULL;
+    if (auto_on) {
+        unsigned k = n++ % 120u;
+        if (k < 6) b |= ((n / 120u) & 1u) ? 0x4000u : 0x0008u;
+    }
+    psp_ctrl_set(b, ax, ay);
+}

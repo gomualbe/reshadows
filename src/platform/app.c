@@ -39,6 +39,8 @@ static struct {
     Uint64 t0;
     char shot[1024];         /* debug: --shot <file.bmp> saves a frame and quits */
     int shot_frames;
+    int shot_every;          /* debug: --shot-every N also saves <file>_NNNN.bmp every N frames */
+    int shot_count;
 } A;
 
 static const char *main_items[] = {"Gioca", "Grafica", "Comandi", "Audio e lingua", "Esci"};
@@ -320,6 +322,7 @@ static void default_paths(int argc, char **argv) {
         if (!strcmp(argv[i], "--fonts")) SDL_strlcpy(A.fonts, argv[i + 1], sizeof A.fonts);
         if (!strcmp(argv[i], "--shot")) { SDL_strlcpy(A.shot, argv[i + 1], sizeof A.shot); A.shot_frames = 90; }
         if (!strcmp(argv[i], "--shot-frames")) A.shot_frames = SDL_atoi(argv[i + 1]);
+        if (!strcmp(argv[i], "--shot-every")) A.shot_every = SDL_atoi(argv[i + 1]);
         if (!strcmp(argv[i], "--screen")) {
             if (!strcmp(argv[i + 1], "controls")) A.scr = SCR_CONTROLS;
             if (!strcmp(argv[i + 1], "game")) A.scr = SCR_GAME;
@@ -374,6 +377,12 @@ int main(int argc, char **argv) {
             if (rs_game_running()) fill(0, 0, (float)w, (float)h, (SDL_Color){6, 7, 10, 230});
             draw_controls(w, h);
         } else if (A.scr == SCR_PAUSE) draw_pause(w, h);
+        if (A.shot[0] && A.shot_every > 0 && ++A.shot_count % A.shot_every == 0) {
+            char path[1100];
+            SDL_snprintf(path, sizeof path, "%s_%04d.bmp", A.shot, A.shot_count / A.shot_every);
+            SDL_Surface *sf = SDL_RenderReadPixels(A.r, NULL);
+            if (sf) { SDL_SaveBMP(sf, path); SDL_DestroySurface(sf); }
+        }
         if (A.shot[0] && --A.shot_frames == 0) {
             SDL_Surface *sf = SDL_RenderReadPixels(A.r, NULL);
             if (sf) { SDL_SaveBMP(sf, A.shot); SDL_DestroySurface(sf); }
