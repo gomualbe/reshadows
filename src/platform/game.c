@@ -76,6 +76,7 @@ static int SDLCALL boot_thread(void *unused) {
     psp_hle_init();
     psp_sysmem_set_heap(RS_BASE + RS_IMAGE_SIZE, 0);  /* above text+data+bss */
     psp_threadman_set_pacing(getenv("RS_NOPACE") == NULL);
+    psp_ge_set_async(1);       /* the GE draws beside the game, as on hardware */
     { const char *w = getenv("RS_WATCH_WRITE"); if (w) psp_mem_watch_write((uint32_t)strtoul(w, NULL, 16)); }
     psp_io_set_root(g_data);   /* disc0:/X maps to <data>/disc/X */
     {   /* saves live with the user's settings, never beside the game data */
