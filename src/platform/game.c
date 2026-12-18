@@ -81,8 +81,48 @@ static int SDLCALL boot_thread(void *unused) {
     return 0;
 }
 
+/* ---- audio ---------------------------------------------------------------
+ * One SDL stream per PSP audio channel, all bound to the default device, which
+ * mixes them. The game's blocking output already paces itself on the host
+ * clock; the queue cap only keeps drift from growing into latency. */
+#define RS_AUDIO_CH 8
+static SDL_AudioStream *g_astream[RS_AUDIO_CH];
+static float g_volume = 1.0f;
+
+static FILE *g_adump;    /* RS_AUDIO_DUMP=file: raw s16 stereo, channel byte first, for checking */
+
+static void audio_sink(int ch, const int16_t *stereo, uint32_t frames) {
+    if (g_adump) { uint8_t c = (uint8_t)ch; uint32_t n = frames; fwrite(&c, 1, 1, g_adump); fwrite(&n, 4, 1, g_adump); fwrite(stereo, 4, frames, g_adump); }
+    if (ch < 0 || ch >= RS_AUDIO_CH || !g_astream[ch]) return;
+    const int cap = 44100 * 4 / 5;                     /* 200 ms of stereo s16 */
+    if (SDL_GetAudioStreamQueued(g_astream[ch]) > cap) SDL_ClearAudioStream(g_astream[ch]);
+    SDL_PutAudioStreamData(g_astream[ch], stereo, (int)(frames * 4));
+}
+
+static void audio_open(void) {
+    const char *dump = getenv("RS_AUDIO_DUMP");
+    if (dump && (g_adump = fopen(dump, "wb")) != NULL) psp_audio_set_sink(audio_sink);
+    if (getenv("RS_MUTE")) return;
+    if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        fprintf(stderr, "audio: %s\n", SDL_GetError());
+        return;
+    }
+    const SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, 44100 };
+    SDL_AudioDeviceID dev = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+    if (!dev) { fprintf(stderr, "audio: %s\n", SDL_GetError()); return; }
+    for (int i = 0; i < RS_AUDIO_CH; i++) {
+        g_astream[i] = SDL_CreateAudioStream(&spec, NULL);
+        if (g_astream[i]) {
+            SDL_SetAudioStreamGain(g_astream[i], g_volume);
+            SDL_BindAudioStream(dev, g_astream[i]);
+        }
+    }
+    psp_audio_set_sink(audio_sink);
+}
+
 int rs_game_start(const char *data) {
     if (SDL_GetAtomicInt(&g_running)) return 0;
+    audio_open();
     SDL_strlcpy(g_data, data, sizeof g_data);
     SDL_SetAtomicInt(&g_running, 1);
     SDL_PropertiesID props = SDL_CreateProperties();
