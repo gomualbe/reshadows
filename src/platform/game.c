@@ -273,10 +273,52 @@ int rs_game_running(void) { return SDL_GetAtomicInt(&g_running); }
 int rs_game_frame(uint32_t *px) { return rs_game_running() ? psp_display_read(px) : -1; }
 /* RS_AUTOPRESS=1: a test aid for unattended runs. Taps START, then CROSS,
  * for a few frames every two seconds, so a run walks through menus. */
+/* RS_INPUT_SCRIPT=<file>: a test aid. Lines "<frame> <BUTTON> [frames]" press
+ * a PSP button (CROSS CIRCLE SQUARE TRIANGLE START SELECT UP DOWN LEFT RIGHT
+ * L R) at that host frame, for 6 frames unless given; '#' starts a comment. */
+#define SCRIPT_MAX 512
+static struct { unsigned at, len; uint32_t mask; } g_script[SCRIPT_MAX];
+static int g_script_n = -1;
+
+static uint32_t button_mask(const char *n) {
+    static const struct { const char *n; uint32_t m; } T[] = {
+        {"SELECT", 0x0001}, {"START", 0x0008}, {"UP", 0x0010}, {"RIGHT", 0x0020}, {"DOWN", 0x0040},
+        {"LEFT", 0x0080}, {"L", 0x0100}, {"R", 0x0200}, {"TRIANGLE", 0x1000}, {"CIRCLE", 0x2000},
+        {"CROSS", 0x4000}, {"SQUARE", 0x8000},
+    };
+    for (size_t i = 0; i < sizeof T / sizeof T[0]; i++) if (!SDL_strcasecmp(n, T[i].n)) return T[i].m;
+    return 0;
+}
+
+static void script_load(void) {
+    g_script_n = 0;
+    const char *path = getenv("RS_INPUT_SCRIPT");
+    FILE *f = path ? fopen(path, "r") : NULL;
+    if (!f) return;
+    char line[128];
+    while (g_script_n < SCRIPT_MAX && fgets(line, sizeof line, f)) {
+        char *h = strchr(line, '#');
+        if (h) *h = 0;
+        unsigned at, len = 6;
+        char name[16];
+        const int k = sscanf(line, "%u %15s %u", &at, name, &len);
+        if (k < 2 || !button_mask(name)) continue;
+        g_script[g_script_n].at = at;
+        g_script[g_script_n].len = len;
+        g_script[g_script_n].mask = button_mask(name);
+        g_script_n++;
+    }
+    fclose(f);
+}
+
 void rs_game_input(uint32_t b, uint8_t ax, uint8_t ay) {
     static int auto_on = -1;
-    static unsigned n;
+    static unsigned n, frame;
     if (auto_on < 0) auto_on = getenv("RS_AUTOPRESS") != NULL;
+    if (g_script_n < 0) script_load();
+    for (int i = 0; i < g_script_n; i++)
+        if (frame >= g_script[i].at && frame < g_script[i].at + g_script[i].len) b |= g_script[i].mask;
+    frame++;
     if (auto_on) {
         unsigned k = n++ % 120u;
         if (k < 6) b |= ((n / 120u) & 1u) ? 0x4000u : 0x0008u;
