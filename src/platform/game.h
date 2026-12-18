@@ -13,5 +13,10 @@ void rs_game_debug_dump(void);  /* stderr: HLE counters (debug runs) */
 int  rs_game_frame(uint32_t *pixels);
 void rs_game_input(uint32_t buttons, uint8_t ax, uint8_t ay);
 void rs_game_set_volume(float v);   /* 0..1, takes effect at once */
+/* In-game button prompts: the label to draw in place of the PSP cross,
+ * circle, square and triangle (e.g. "A", "B", "X", "Y"), or NULL to keep
+ * the PSP glyph. font_path is a TTF for the letters. Cheap to call with
+ * unchanged labels. */
+void rs_game_set_prompts(const char *const labels[4], const char *font_path);
 
 #endif

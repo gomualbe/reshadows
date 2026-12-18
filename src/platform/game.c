@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include "game.h"
+#include "text.h"
 
 #include <psprecomp/cpu.h>
 #include <psprecomp/ctors.h>
@@ -136,6 +137,90 @@ static void audio_open(void) {
         }
     }
     psp_audio_set_sink(audio_sink);
+}
+
+/* ---- in-game button prompts -------------------------------------------------
+ * The game draws its face-button prompts from a few small grayscale textures
+ * (a ring around the PSP symbol; the square one pulses through four sizes).
+ * They are found by content hash; the ring is kept and the symbol inside is
+ * replaced with the label of the button bound on the controller in use. */
+
+enum { SYM_CROSS, SYM_CIRCLE, SYM_SQUARE, SYM_TRIANGLE };
+static const struct { uint32_t hash; uint8_t sym; } PROMPT_TEX[] = {
+    { 0x69E04EA5u, SYM_CROSS },
+    { 0x0BD65EC8u, SYM_CIRCLE },
+    { 0x9BB28D7Eu, SYM_SQUARE }, { 0x7E8C8BAEu, SYM_SQUARE },   /* pulse frames */
+    { 0x6973E081u, SYM_SQUARE }, { 0xAC9007BDu, SYM_SQUARE },
+};
+
+static SDL_Mutex *g_pmx;
+static char g_plabel[4][8];
+static char g_pfont[1024];
+#define PCACHE 32
+static struct { uint32_t hash; uint32_t px[32 * 32]; } g_pcache[PCACHE];
+static int g_pcache_n;
+
+static int prompt_sym(uint32_t hash) {
+    for (size_t i = 0; i < sizeof PROMPT_TEX / sizeof PROMPT_TEX[0]; i++)
+        if (PROMPT_TEX[i].hash && PROMPT_TEX[i].hash == hash) return PROMPT_TEX[i].sym;
+    return -1;
+}
+
+/* Runs on the GE thread, once per texture until the labels change. */
+static const uint32_t *prompt_override(uint32_t hash, int w, int h, const uint32_t *orig) {
+    const int sym = prompt_sym(hash);
+    if (sym < 0 || w != 32 || h != 32) return NULL;
+    char label[8], font[1024];
+    SDL_LockMutex(g_pmx);
+    SDL_strlcpy(label, g_plabel[sym], sizeof label);
+    SDL_strlcpy(font, g_pfont, sizeof font);
+    SDL_UnlockMutex(g_pmx);
+    if (!label[0]) return NULL;
+    if (g_pcache_n >= PCACHE) return NULL;
+    uint32_t *out = g_pcache[g_pcache_n].px;
+
+    /* Inner edge of the (innermost) ring: from the centre along the middle row,
+     * past the symbol (dark or bright at the centre), the gap, to the ring. */
+    const int cy = h / 2;
+    int x = w / 2;
+#define BRIGHT(xx) ((orig[cy * w + (xx)] & 0xFF) >= 96)
+    while (x < w - 1 && !BRIGHT(x)) x++;
+    while (x < w - 1 && BRIGHT(x)) x++;
+    while (x < w - 1 && !BRIGHT(x)) x++;
+#undef BRIGHT
+    const float r_in = (float)(x - w / 2) - 0.5f;
+    if (r_in < 5.0f) return NULL;
+
+    unsigned char cov[32 * 32];
+    for (int i = 0; i < w * h; i++) {
+        const float dx = (float)(i % w) + 0.5f - (float)w / 2, dy = (float)(i / w) + 0.5f - (float)h / 2;
+        cov[i] = dx * dx + dy * dy < r_in * r_in ? 0 : (uint8_t)(orig[i] & 0xFF);
+    }
+    const float cap = r_in * (SDL_strlen(label) > 1 ? 0.75f : 1.05f);
+    if (rs_text_gray(font, cap, label, cov, w, h) != 0) return NULL;
+    for (int i = 0; i < w * h; i++) {
+        const uint32_t v = cov[i];
+        out[i] = 0xFF000000u | v << 16 | v << 8 | v;
+    }
+    g_pcache[g_pcache_n++].hash = hash;
+    return out;
+}
+
+void rs_game_set_prompts(const char *const labels[4], const char *font_path) {
+    if (!g_pmx) g_pmx = SDL_CreateMutex();
+    int changed = 0;
+    SDL_LockMutex(g_pmx);
+    for (int i = 0; i < 4; i++) {
+        const char *l = labels[i] ? labels[i] : "";
+        if (SDL_strlen(l) >= sizeof g_plabel[i]) l = "";
+        if (SDL_strcmp(g_plabel[i], l) != 0) { SDL_strlcpy(g_plabel[i], l, sizeof g_plabel[i]); changed = 1; }
+    }
+    if (font_path && SDL_strcmp(g_pfont, font_path) != 0) { SDL_strlcpy(g_pfont, font_path, sizeof g_pfont); changed = 1; }
+    SDL_UnlockMutex(g_pmx);
+    if (changed) {
+        g_pcache_n = 0;   /* the GE thread re-asks after the hook is set again */
+        psp_ge_set_tex_override(prompt_override);
+    }
 }
 
 int rs_game_start(const char *data) {

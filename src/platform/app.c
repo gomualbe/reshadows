@@ -147,6 +147,33 @@ static const setting SETTINGS[] = {
 };
 #define SETTINGS_N ((int)(sizeof SETTINGS / sizeof SETTINGS[0]))
 
+/* The game's face-button prompts follow the controller in use: the label of
+ * the first binding of each PSP button, on that controller's family. PS pads
+ * keep the original symbols. RS_PROMPTS=xbox|nintendo|psp forces a family
+ * (test aid). */
+static void update_prompts(void) {
+    static const rs_action ACT[4] = { RS_ACT_CROSS, RS_ACT_CIRCLE, RS_ACT_SQUARE, RS_ACT_TRIANGLE };
+    rs_pad_family f = rs_input_family();
+    const char *force = getenv("RS_PROMPTS");
+    if (force) f = !SDL_strcmp(force, "xbox") ? RS_PAD_XBOX : !SDL_strcmp(force, "nintendo") ? RS_PAD_NINTENDO
+                 : !SDL_strcmp(force, "psp") ? RS_PAD_PLAYSTATION : f;
+    const char *labels[4] = { 0 };
+    if (f != RS_PAD_PLAYSTATION)
+        for (int i = 0; i < 4; i++) {
+            const rs_binding *b = rs_input_binds(ACT[i]);
+            for (int k = 0; k < RS_BINDS_PER_ACTION; k++) {
+                const int key = b[k].kind == RS_BIND_KEY;
+                if (b[k].kind == RS_BIND_NONE || key != (f == RS_PAD_KEYBOARD)) continue;
+                const char *l = rs_binding_label(b[k], f);
+                if (l && SDL_strlen(l) <= 3) labels[i] = l;
+                break;
+            }
+        }
+    char font[1100];
+    snprintf(font, sizeof font, "%s/Inter-SemiBold.ttf", A.fonts);
+    rs_game_set_prompts(labels, font);
+}
+
 static void settings_apply(void) {
     SDL_SetWindowFullscreen(A.win, S.fullscreen != 0);
     if (A.frame) SDL_SetTextureScaleMode(A.frame, S.smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
@@ -547,6 +574,7 @@ int main(int argc, char **argv) {
             uint32_t b; uint8_t ax, ay;
             rs_input_poll(&b, &ax, &ay);
             rs_game_input(b, ax, ay);
+            update_prompts();
         } else if (rs_game_running()) {
             rs_game_input(0, 128, 128); /* menus own the controller */
         }

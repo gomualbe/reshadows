@@ -84,3 +84,61 @@ static float run(rs_font *f, float x, float y, const char *s, SDL_Color c, int d
 float rs_text(rs_font *f, float x, float y, const char *s, SDL_Color c) { return f ? run(f, x, y, s, c, 1) : 0; }
 float rs_text_width(rs_font *f, const char *s) { return f ? run(f, 0, 0, s, (SDL_Color){0}, 0) : 0; }
 float rs_font_height(rs_font *f) { return f ? f->px : 0; }
+
+/* Grayscale text for in-game glyphs: `s` centred in a w x h coverage map,
+ * cap height about `cap` pixels, combined with what is there by max(). */
+int rs_text_gray(const char *ttf_path, float cap, const char *s, unsigned char *dst, int w, int h) {
+    static unsigned char *ttf;
+    static stbtt_fontinfo info;
+    static char loaded[1024];
+    if (!ttf || strcmp(loaded, ttf_path) != 0) {
+        size_t n = 0;
+        unsigned char *t = read_all(ttf_path, &n);
+        if (!t) return -1;
+        if (ttf) SDL_free(ttf);
+        ttf = t;
+        SDL_strlcpy(loaded, ttf_path, sizeof loaded);
+        if (!stbtt_InitFont(&info, ttf, 0)) { SDL_free(ttf); ttf = NULL; return -1; }
+    }
+    int x0, y0, x1, y1;
+    if (!stbtt_GetCodepointBox(&info, 'H', &x0, &y0, &x1, &y1)) return -1;
+    const float sc = cap / (float)(y1 - y0);
+    /* measure */
+    int len = 0, adv_total = 0, minx = 1 << 30, maxx = -(1 << 30);
+    for (const char *p = s; *p; p++, len++) {
+        int adv, lsb, bx0, by0, bx1, by1;
+        stbtt_GetCodepointHMetrics(&info, (unsigned char)*p, &adv, &lsb);
+        stbtt_GetCodepointBox(&info, (unsigned char)*p, &bx0, &by0, &bx1, &by1);
+        if (adv_total + bx0 < minx) minx = adv_total + bx0;
+        if (adv_total + bx1 > maxx) maxx = adv_total + bx1;
+        adv_total += adv;
+    }
+    if (!len) return 0;
+    const float ox = (float)w / 2.0f - (float)(minx + maxx) / 2.0f * sc;
+    const float base = (float)h / 2.0f + cap / 2.0f;
+    float pen = 0;
+    for (const char *p = s; *p; p++) {
+        const int cp = (unsigned char)*p;
+        int adv, lsb, gx0, gy0, gx1, gy1;
+        stbtt_GetCodepointHMetrics(&info, cp, &adv, &lsb);
+        const float fx = ox + pen * sc;
+        const float sx = fx - SDL_floorf(fx);
+        stbtt_GetCodepointBitmapBoxSubpixel(&info, cp, sc, sc, sx, 0, &gx0, &gy0, &gx1, &gy1);
+        const int gw = gx1 - gx0, gh = gy1 - gy0;
+        if (gw > 0 && gh > 0) {
+            unsigned char *g = (unsigned char *)malloc((size_t)gw * gh);
+            stbtt_MakeCodepointBitmapSubpixel(&info, g, gw, gh, gw, sc, sc, sx, 0, cp);
+            const int bx = (int)SDL_floorf(fx) + gx0, by = (int)SDL_floorf(base) + gy0;
+            for (int y = 0; y < gh; y++)
+                for (int x = 0; x < gw; x++) {
+                    const int X = bx + x, Y = by + y;
+                    if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+                    const unsigned char v = g[y * gw + x];
+                    if (v > dst[Y * w + X]) dst[Y * w + X] = v;
+                }
+            free(g);
+        }
+        pen += (float)adv;
+    }
+    return 0;
+}
