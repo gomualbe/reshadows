@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "game.h"
+#include "prepare.h"
 #include "input.h"
 #include "text.h"
 
@@ -41,6 +42,8 @@ static struct {
     int shot_frames;
     int shot_every;          /* debug: --shot-every N also saves <file>_NNNN.bmp every N frames */
     int shot_count;
+    SDL_AtomicInt preparing;  /* 1 while the ISO is being prepared on a worker */
+    char prep_iso[1024], prep_err[256];
 } A;
 
 static const char *main_items[] = {"Gioca", "Grafica", "Comandi", "Audio e lingua", "Esci"};
@@ -120,6 +123,33 @@ static void draw_menu(float x, float y, float w, const char **items, int n, int 
     }
 }
 
+/* ---------- preparing from the player's ISO ---------- */
+
+static int SDLCALL prepare_thread(void *unused) {
+    (void)unused;
+    char err[256] = "";
+    if (rs_prepare(A.prep_iso, A.data, err, sizeof err) == 0) err[0] = 0;
+    SDL_strlcpy(A.prep_err, err, sizeof A.prep_err);
+    SDL_SetAtomicInt(&A.preparing, 0);
+    return 0;
+}
+
+static void SDLCALL iso_chosen(void *unused, const char *const *files, int filter) {
+    (void)unused; (void)filter;
+    if (!files || !files[0] || SDL_GetAtomicInt(&A.preparing)) return;
+    SDL_strlcpy(A.prep_iso, files[0], sizeof A.prep_iso);
+    A.prep_err[0] = 0;
+    SDL_SetAtomicInt(&A.preparing, 1);
+    SDL_Thread *t = SDL_CreateThread(prepare_thread, "prepare", NULL);
+    if (t) SDL_DetachThread(t);
+    else SDL_SetAtomicInt(&A.preparing, 0);
+}
+
+static void choose_iso(void) {
+    static const SDL_DialogFileFilter f[] = { { "Immagine UMD (ISO)", "iso" } };
+    SDL_ShowOpenFileDialog(iso_chosen, NULL, A.win, f, 1, NULL, false);
+}
+
 static void draw_main(int w, int h) {
     float u = h / 1080.0f;
     rs_text(A.f_small, 110 * u, 120 * u, "STATIC RECOMPILATION  ·  v0.1", C_FAINT);
@@ -133,9 +163,23 @@ static void draw_main(int w, int h) {
     stroke(px, py, pw, ph, (SDL_Color){34, 37, 50, 255});
     float tx = px + 36 * u, ty = py + 32 * u, lh = 46 * u;
     if (A.sel == 0) {
-        rs_text(A.f_menu, tx, ty, A.has_game ? "Pronto a giocare" : "Gioco non trovato", C_TEXT);
-        rs_text(A.f_small, tx, ty + 1.6f * lh, A.has_game ? "La tua copia è stata verificata." : "Prepara il gioco dalla tua ISO (ULES01237).", C_DIM);
-        rs_text(A.f_small, tx, ty + 2.6f * lh, "Il gioco parte in questa finestra.", C_DIM);
+        if (SDL_GetAtomicInt(&A.preparing)) {
+            int pct = rs_prepare_progress();
+            if (pct < 0) pct = 0;
+            char line[64];
+            SDL_snprintf(line, sizeof line, "Preparazione in corso... %d%%", pct);
+            rs_text(A.f_menu, tx, ty, line, C_TEXT);
+            const float bw = pw - 72 * u;
+            fill(tx, ty + 1.8f * lh, bw, 10 * u, (SDL_Color){34, 37, 50, 255});
+            fill(tx, ty + 1.8f * lh, bw * (float)pct / 100.0f, 10 * u, C_RED);
+            rs_text(A.f_small, tx, ty + 2.6f * lh, "Copio i file dalla tua ISO. Non serve altro.", C_DIM);
+        } else {
+            rs_text(A.f_menu, tx, ty, A.has_game ? "Pronto a giocare" : "Gioco non trovato", C_TEXT);
+            rs_text(A.f_small, tx, ty + 1.6f * lh, A.has_game ? "La tua copia è stata verificata."
+                                                          : "Premi Gioca e scegli la tua ISO (ULES01237).", C_DIM);
+            rs_text(A.f_small, tx, ty + 2.6f * lh, A.prep_err[0] ? A.prep_err : "Il gioco parte in questa finestra.",
+                    A.prep_err[0] ? C_RED : C_DIM);
+        }
     } else if (A.sel == 1) {
         rs_text(A.f_menu, tx, ty, "Grafica", C_TEXT);
         rs_text(A.f_small, tx, ty + 1.6f * lh, "Risoluzione interna, widescreen e 60 fps", C_DIM);
@@ -278,7 +322,8 @@ static int handle(const SDL_Event *e) {
         if (n == NAV_DOWN) A.sel = (A.sel + 1) % MAIN_N;
         if (n == NAV_OK) {
             if (A.sel == 0) {
-                if (!A.has_game) snprintf(A.status, sizeof A.status, "Copia del gioco non trovata in %s", A.data);
+                if (SDL_GetAtomicInt(&A.preparing)) { /* busy */ }
+                else if (!A.has_game) choose_iso();
                 else if (rs_game_start(A.data) == 0) A.scr = SCR_GAME;
             } else if (A.sel == 2) { A.back_to = SCR_MAIN; A.scr = SCR_CONTROLS; A.ctl_sel = A.ctl_slot = 0; }
             else if (A.sel == 4) return 0;
@@ -335,7 +380,22 @@ static void default_paths(int argc, char **argv) {
     SDL_free(pref);
 }
 
+/* reshadows --prepare <iso> [--data dir]: the same preparation, headless, for
+ * recomplauncher and scripts. Exit code 0 on success. */
+static int prepare_cli(int argc, char **argv) {
+    for (int i = 1; i + 1 < argc; i++) {
+        if (strcmp(argv[i], "--prepare")) continue;
+        default_paths(argc, argv);
+        char err[256];
+        if (rs_prepare(argv[i + 1], A.data, err, sizeof err) != 0) { fprintf(stderr, "prepare: %s\n", err); return 1; }
+        fprintf(stderr, "prepare: ok, game ready in %s\n", A.data);
+        return 0;
+    }
+    return -1;
+}
+
 int main(int argc, char **argv) {
+    { const int rc = prepare_cli(argc, argv); if (rc >= 0) return rc; }
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK, "1"); /* back buttons when Steam Input is off */
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     default_paths(argc, argv);
@@ -353,7 +413,12 @@ int main(int argc, char **argv) {
     if (A.shot[0]) SDL_SetWindowFullscreen(A.win, false);
     if (A.scr == SCR_GAME && (!A.has_game || rs_game_start(A.data) != 0)) A.scr = SCR_MAIN;
 
-    for (int run = 1; run;) {
+    for (int run = 1, was_preparing = 0; run;) {
+        {   /* a preparation that just finished may have made the game playable */
+            const int now = SDL_GetAtomicInt(&A.preparing);
+            if (was_preparing && !now) A.has_game = rs_game_available(A.data);
+            was_preparing = now;
+        }
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) run = 0;

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "ReShadows",
+  "repo": "gomualbe/reshadows",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Tenchu: Shadow Assassins UMD image (Europe, ULES01237)",
+      "help": "An .iso dump of your own European UMD.",
+      "role": "game",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": ["iso"]
+        }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": ["reshadows.exe", "ReShadows.app/Contents/MacOS/reshadows", "reshadows"],
+    "args": ["--prepare", "{input:game}", "--data", "{data}"],
+    "label": "Checking your copy and setting up the game",
+    "done": ["{data}/boot_reloc.elf"]
+  },
+  "start": {
+    "program": ["reshadows.exe", "ReShadows.app/Contents/MacOS/reshadows", "reshadows"],
+    "args": ["--data", "{data}"]
+  },
+  "exit_codes": {
+    "0": "ok"
+  }
+}
