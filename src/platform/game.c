@@ -145,19 +145,20 @@ static void audio_open(void) {
  * They are found by content hash; the ring is kept and the symbol inside is
  * replaced with the label of the button bound on the controller in use. */
 
-enum { SYM_CROSS, SYM_CIRCLE, SYM_SQUARE, SYM_TRIANGLE };
+enum { SYM_CROSS, SYM_CIRCLE, SYM_SQUARE, SYM_TRIANGLE, SYM_START, SYM_N };
 static const struct { uint32_t hash; uint8_t sym; } PROMPT_TEX[] = {
     { 0x69E04EA5u, SYM_CROSS },
     { 0x0BD65EC8u, SYM_CIRCLE },
     { 0x9BB28D7Eu, SYM_SQUARE }, { 0x7E8C8BAEu, SYM_SQUARE },   /* pulse frames */
     { 0x6973E081u, SYM_SQUARE }, { 0xAC9007BDu, SYM_SQUARE },
+    { 0x883530C9u, SYM_START },                                   /* 64x32 pill */
 };
 
 static SDL_Mutex *g_pmx;
-static char g_plabel[4][8];
+static char g_plabel[SYM_N][8];
 static char g_pfont[1024];
 #define PCACHE 32
-static struct { uint32_t hash; uint32_t px[32 * 32]; } g_pcache[PCACHE];
+static struct { uint32_t hash; uint32_t px[64 * 32]; } g_pcache[PCACHE];
 static int g_pcache_n;
 
 static int prompt_sym(uint32_t hash) {
@@ -169,7 +170,7 @@ static int prompt_sym(uint32_t hash) {
 /* Runs on the GE thread, once per texture until the labels change. */
 static const uint32_t *prompt_override(uint32_t hash, int w, int h, const uint32_t *orig) {
     const int sym = prompt_sym(hash);
-    if (sym < 0 || w != 32 || h != 32) return NULL;
+    if (sym < 0 || w * h > 64 * 32) return NULL;
     char label[8], font[1024];
     SDL_LockMutex(g_pmx);
     SDL_strlcpy(label, g_plabel[sym], sizeof label);
@@ -178,25 +179,46 @@ static const uint32_t *prompt_override(uint32_t hash, int w, int h, const uint32
     if (!label[0]) return NULL;
     if (g_pcache_n >= PCACHE) return NULL;
     uint32_t *out = g_pcache[g_pcache_n].px;
-
-    /* Inner edge of the (innermost) ring: from the centre along the middle row,
-     * past the symbol (dark or bright at the centre), the gap, to the ring. */
-    const int cy = h / 2;
-    int x = w / 2;
-#define BRIGHT(xx) ((orig[cy * w + (xx)] & 0xFF) >= 96)
-    while (x < w - 1 && !BRIGHT(x)) x++;
-    while (x < w - 1 && BRIGHT(x)) x++;
-    while (x < w - 1 && !BRIGHT(x)) x++;
-#undef BRIGHT
-    const float r_in = (float)(x - w / 2) - 0.5f;
-    if (r_in < 5.0f) return NULL;
-
-    unsigned char cov[32 * 32];
-    for (int i = 0; i < w * h; i++) {
-        const float dx = (float)(i % w) + 0.5f - (float)w / 2, dy = (float)(i / w) + 0.5f - (float)h / 2;
-        cov[i] = dx * dx + dy * dy < r_in * r_in ? 0 : (uint8_t)(orig[i] & 0xFF);
+    unsigned char cov[64 * 32];
+    for (int i = 0; i < w * h; i++) cov[i] = (uint8_t)(orig[i] & 0xFF);
+#define BRIGHT(xx, yy) ((orig[(yy) * w + (xx)] & 0xFF) >= 96)
+    float cap;
+    if (sym == SYM_START) {
+        /* Pill: on each row, clear between the left and right outline strokes. */
+        int rows = 0, inner_w = 0;
+        for (int y = 0; y < h; y++) {
+            int l = 0, r = w - 1;
+            while (l < w && !BRIGHT(l, y)) l++;
+            while (l < w && BRIGHT(l, y)) l++;
+            while (r >= 0 && !BRIGHT(r, y)) r--;
+            while (r >= 0 && BRIGHT(r, y)) r--;
+            if (r - l < 8) continue;                      /* outline's top/bottom or empty */
+            for (int x = l; x <= r; x++) cov[y * w + x] = 0;
+            rows++;
+            if (r - l + 1 > inner_w) inner_w = r - l + 1;
+        }
+        if (rows < 4) return NULL;
+        cap = (float)rows * 0.55f;
+        const float fit = (float)inner_w * 0.85f / (0.72f * (float)SDL_strlen(label));
+        if (cap > fit) cap = fit;
+    } else {
+        if (w != 32 || h != 32) return NULL;
+        /* Inner edge of the (innermost) ring: from the centre along the middle
+         * row, past the symbol (dark or bright at the centre), the gap, to the ring. */
+        const int cy = h / 2;
+        int x = w / 2;
+        while (x < w - 1 && !BRIGHT(x, cy)) x++;
+        while (x < w - 1 && BRIGHT(x, cy)) x++;
+        while (x < w - 1 && !BRIGHT(x, cy)) x++;
+        const float r_in = (float)(x - w / 2) - 0.5f;
+        if (r_in < 5.0f) return NULL;
+        for (int i = 0; i < w * h; i++) {
+            const float dx = (float)(i % w) + 0.5f - (float)w / 2, dy = (float)(i / w) + 0.5f - (float)h / 2;
+            if (dx * dx + dy * dy < r_in * r_in) cov[i] = 0;
+        }
+        cap = r_in * (SDL_strlen(label) > 1 ? 0.75f : 1.05f);
     }
-    const float cap = r_in * (SDL_strlen(label) > 1 ? 0.75f : 1.05f);
+#undef BRIGHT
     if (rs_text_gray(font, cap, label, cov, w, h) != 0) return NULL;
     for (int i = 0; i < w * h; i++) {
         const uint32_t v = cov[i];
@@ -206,11 +228,11 @@ static const uint32_t *prompt_override(uint32_t hash, int w, int h, const uint32
     return out;
 }
 
-void rs_game_set_prompts(const char *const labels[4], const char *font_path) {
+void rs_game_set_prompts(const char *const labels[5], const char *font_path) {
     if (!g_pmx) g_pmx = SDL_CreateMutex();
     int changed = 0;
     SDL_LockMutex(g_pmx);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < SYM_N; i++) {
         const char *l = labels[i] ? labels[i] : "";
         if (SDL_strlen(l) >= sizeof g_plabel[i]) l = "";
         if (SDL_strcmp(g_plabel[i], l) != 0) { SDL_strlcpy(g_plabel[i], l, sizeof g_plabel[i]); changed = 1; }

@@ -152,20 +152,25 @@ static const setting SETTINGS[] = {
  * keep the original symbols. RS_PROMPTS=xbox|nintendo|psp forces a family
  * (test aid). */
 static void update_prompts(void) {
-    static const rs_action ACT[4] = { RS_ACT_CROSS, RS_ACT_CIRCLE, RS_ACT_SQUARE, RS_ACT_TRIANGLE };
+    static const rs_action ACT[5] = { RS_ACT_CROSS, RS_ACT_CIRCLE, RS_ACT_SQUARE, RS_ACT_TRIANGLE, RS_ACT_START };
     rs_pad_family f = rs_input_family();
     const char *force = getenv("RS_PROMPTS");
     if (force) f = !SDL_strcmp(force, "xbox") ? RS_PAD_XBOX : !SDL_strcmp(force, "nintendo") ? RS_PAD_NINTENDO
                  : !SDL_strcmp(force, "psp") ? RS_PAD_PLAYSTATION : f;
-    const char *labels[4] = { 0 };
+    const char *labels[5] = { 0 };
+    static char up[5][8];
     if (f != RS_PAD_PLAYSTATION)
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             const rs_binding *b = rs_input_binds(ACT[i]);
             for (int k = 0; k < RS_BINDS_PER_ACTION; k++) {
                 const int key = b[k].kind == RS_BIND_KEY;
                 if (b[k].kind == RS_BIND_NONE || key != (f == RS_PAD_KEYBOARD)) continue;
                 const char *l = rs_binding_label(b[k], f);
-                if (l && SDL_strlen(l) <= 3) labels[i] = l;
+                const size_t n = l ? SDL_strlen(l) : 99;
+                if (n <= (i == 4 ? 7u : 3u)) {        /* the START pill is wider */
+                    for (size_t c = 0; c <= n; c++) up[i][c] = i == 4 ? (char)SDL_toupper((unsigned char)l[c]) : l[c];
+                    labels[i] = up[i];
+                }
                 break;
             }
         }
