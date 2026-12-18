@@ -22,7 +22,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxtst-dev libxfixes-dev \
             libxss-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libgl-dev \
             libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libdrm-dev libgbm-dev
       - name: Runtime tests
