@@ -74,6 +74,14 @@ static int SDLCALL boot_thread(void *unused) {
     psp_threadman_set_pacing(getenv("RS_NOPACE") == NULL);
     { const char *w = getenv("RS_WATCH_WRITE"); if (w) psp_mem_watch_write((uint32_t)strtoul(w, NULL, 16)); }
     psp_io_set_root(g_data);   /* disc0:/X maps to <data>/disc/X */
+    {   /* saves live with the user's settings, never beside the game data */
+        const char *env = getenv("RS_SAVE_DIR");
+        char *pref = env ? NULL : SDL_GetPrefPath("gomualbe", "ReShadows");
+        char dir[1024];
+        SDL_snprintf(dir, sizeof dir, "%s%s", env ? env : (pref ? pref : ""), env ? "" : "savedata");
+        SDL_free(pref);
+        psp_savedata_set_root(dir);
+    }
     psp_recomp_register();
     fprintf(stderr, "ReShadows: entry 0x%08X, %d constructors\n", m.entry, m.nctors);
     psp_module_start_args(&m, "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN");
