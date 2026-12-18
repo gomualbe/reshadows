@@ -17,7 +17,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
       - name: Linux dependencies for SDL3
         if: runner.os == 'Linux'
         run: |
