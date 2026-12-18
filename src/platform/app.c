@@ -377,6 +377,7 @@ int main(int argc, char **argv) {
         if (A.shot[0] && --A.shot_frames == 0) {
             SDL_Surface *sf = SDL_RenderReadPixels(A.r, NULL);
             if (sf) { SDL_SaveBMP(sf, A.shot); SDL_DestroySurface(sf); }
+            if (rs_game_running()) rs_game_debug_dump();
             run = 0;
         }
         SDL_RenderPresent(A.r);

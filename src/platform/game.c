@@ -59,9 +59,8 @@ static int load_image(const char *path, psp_module *m) {
 
 static int SDLCALL boot_thread(void *unused) {
     (void)unused;
-    char img[1100], disc[1100];
+    char img[1100];
     image_path(img, sizeof img, g_data);
-    snprintf(disc, sizeof disc, "%s/disc", g_data);
     psp_module m;
     if (psp_mem_init() != 0 || load_image(img, &m) != 0) {
         fprintf(stderr, "ReShadows: cannot load %s\n", img);
@@ -70,7 +69,8 @@ static int SDLCALL boot_thread(void *unused) {
     }
     psp_cpu_reset();
     psp_hle_init();
-    psp_io_set_root(disc);
+    psp_sysmem_set_heap(RS_BASE + RS_IMAGE_SIZE, 0);  /* above text+data+bss */
+    psp_io_set_root(g_data);   /* disc0:/X maps to <data>/disc/X */
     psp_recomp_register();
     fprintf(stderr, "ReShadows: entry 0x%08X, %d constructors\n", m.entry, m.nctors);
     psp_module_start_args(&m, "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN");
@@ -91,6 +91,13 @@ int rs_game_start(const char *data) {
     if (!t) { SDL_SetAtomicInt(&g_running, 0); return -1; }
     SDL_DetachThread(t);
     return 0;
+}
+
+void rs_game_debug_dump(void) {
+    fprintf(stderr, "--- HLE call counts ---\n");
+    psp_hle_dump_counts(stderr, 40);
+    psp_hle_dump_recent(stderr);
+    fprintf(stderr, "vblanks %llu\n", (unsigned long long)psp_display_vblanks());
 }
 
 int rs_game_running(void) { return SDL_GetAtomicInt(&g_running); }
