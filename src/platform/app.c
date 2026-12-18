@@ -191,6 +191,8 @@ static void draw_game(int w, int h) {
     if (!A.frame) {
         A.frame = SDL_CreateTexture(A.r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, PSP_W, PSP_H);
         SDL_SetTextureScaleMode(A.frame, SDL_SCALEMODE_LINEAR);
+        /* The PSP's display ignores the framebuffer's alpha (it is stencil). */
+        SDL_SetTextureBlendMode(A.frame, SDL_BLENDMODE_NONE);
     }
     fill(0, 0, (float)w, (float)h, (SDL_Color){0, 0, 0, 255});
     if (rs_game_frame(px) == 0) {
