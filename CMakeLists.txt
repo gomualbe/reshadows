@@ -6,6 +6,11 @@ set(CMAKE_CXX_STANDARD 17)
 
 option(PSPRECOMP_REAL_THREADS "cooperative host threads (needed to reach gameplay)" ON)
 add_subdirectory(third_party/psprecomp EXCLUDE_FROM_ALL)
+# The runtime's hot paths (rasteriser, VFPU) are small static helpers: let the
+# optimiser inline them even in RelWithDebInfo, whose default /Ob1 does not.
+if(MSVC)
+    target_compile_options(psprecomp PRIVATE $<$<NOT:$<CONFIG:Debug>>:/Ob2>)
+endif()
 
 # SDL3 (zlib): window, renderer, every controller, Steam Deck back buttons
 include(FetchContent)
