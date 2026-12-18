@@ -1,0 +1,36 @@
+# Builds the runtime, its tests and the launcher on every platform. The game
+# code itself is generated from the player's BOOT.BIN and never in the repo,
+# so CI checks portability; release builds are made where the game is.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Linux dependencies for SDL3
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxss-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libgl-dev \
+            libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libdrm-dev libgbm-dev
+      - name: Runtime tests
+        run: |
+          cmake -S third_party/psprecomp -B build/tk -DCMAKE_BUILD_TYPE=Release -DPSPRECOMP_REAL_THREADS=ON
+          cmake --build build/tk --config Release --parallel
+          ctest --test-dir build/tk -C Release --output-on-failure
+      - name: Launcher
+        run: |
+          cmake -S . -B build/app -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/app --config Release --parallel --target reshadows

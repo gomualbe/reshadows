@@ -30,6 +30,10 @@ static void image_path(char *out, size_t n, const char *data) {
 }
 
 int rs_game_available(const char *data) {
+#ifdef RS_NO_GAME
+    (void)data;
+    return 0;   /* built without the recompiled code */
+#endif
     char p[1100];
     image_path(p, sizeof p, data);
     SDL_PathInfo info;

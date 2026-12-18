@@ -36,20 +36,23 @@ if(RS_GEN_SRCS)
     else()
         target_compile_options(rs_game PRIVATE -w -O1)
     endif()
-
-    add_executable(reshadows WIN32
-        src/platform/app.c src/platform/game.c src/platform/input.c src/platform/text.c
-        src/platform/prepare.c
-        # psprecomp's ISO9660 and PRX relocation, for preparing from the player's ISO
-        third_party/psprecomp/tools/allegrexrecomp/container.c
-        third_party/psprecomp/tools/allegrexrecomp/decode.c)
-    target_include_directories(reshadows PRIVATE third_party/stb third_party/psprecomp/tools/allegrexrecomp)
-    if(MSVC)
-        target_compile_definitions(reshadows PRIVATE _CRT_SECURE_NO_WARNINGS)
-    endif()
-    target_link_libraries(reshadows PRIVATE rs_game psprecomp SDL3::SDL3-static)
-    add_custom_command(TARGET reshadows POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:reshadows>/assets)
 else()
-    message(STATUS "ReShadows: no generated C in ${RS_GEN_DIR} -- run scripts/gen first")
+    # CI and fresh clones: the launcher alone, so every platform still builds.
+    message(STATUS "ReShadows: no generated C in ${RS_GEN_DIR} -- building the launcher only")
+    add_library(rs_game STATIC src/platform/nogame.c)
+    target_compile_definitions(rs_game PUBLIC RS_NO_GAME=1)
 endif()
+
+add_executable(reshadows WIN32
+    src/platform/app.c src/platform/game.c src/platform/input.c src/platform/text.c
+    src/platform/prepare.c
+    # psprecomp's ISO9660 and PRX relocation, for preparing from the player's ISO
+    third_party/psprecomp/tools/allegrexrecomp/container.c
+    third_party/psprecomp/tools/allegrexrecomp/decode.c)
+target_include_directories(reshadows PRIVATE third_party/stb third_party/psprecomp/tools/allegrexrecomp)
+if(MSVC)
+    target_compile_definitions(reshadows PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+target_link_libraries(reshadows PRIVATE rs_game psprecomp SDL3::SDL3-static)
+add_custom_command(TARGET reshadows POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:reshadows>/assets)
