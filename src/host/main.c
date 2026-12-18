@@ -57,7 +57,7 @@ int main(int argc, char **argv) {
     psp_recomp_register();
     if (psp_window_start("ReShadows", 0) != 0) { fprintf(stderr, "no window\n"); return 1; }
     fprintf(stderr, "ReShadows: base 0x%08X entry 0x%08X gp 0x%08X ctors %d\n", m.base, m.entry, m.gp, m.nctors);
-    psp_module_start(&m);
+    psp_module_start_args(&m, "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN");
     while (!psp_window_closed()) psp_threadman_yield();
     fflush(stdout);
     _Exit(0);
