@@ -111,6 +111,11 @@ static void audio_sink(int ch, const int16_t *stereo, uint32_t frames) {
     SDL_PutAudioStreamData(g_astream[ch], stereo, (int)(frames * 4));
 }
 
+void rs_game_set_volume(float v) {
+    g_volume = v < 0 ? 0 : v > 1 ? 1 : v;
+    for (int i = 0; i < RS_AUDIO_CH; i++) if (g_astream[i]) SDL_SetAudioStreamGain(g_astream[i], g_volume);
+}
+
 static void audio_open(void) {
     const char *dump = getenv("RS_AUDIO_DUMP");
     if (dump && (g_adump = fopen(dump, "wb")) != NULL) psp_audio_set_sink(audio_sink);

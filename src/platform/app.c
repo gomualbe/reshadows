@@ -6,8 +6,10 @@
  * and the same window then shows it. */
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <psprecomp/hle.h>
 
 #include <math.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -19,7 +21,7 @@
 #define PSP_W 480
 #define PSP_H 272
 
-typedef enum { SCR_MAIN, SCR_CONTROLS, SCR_CAPTURE, SCR_GAME, SCR_PAUSE } screen;
+typedef enum { SCR_MAIN, SCR_CONTROLS, SCR_CAPTURE, SCR_GAME, SCR_PAUSE, SCR_SETTINGS } screen;
 
 static const SDL_Color C_TEXT = {242, 240, 234, 255};
 static const SDL_Color C_DIM = {139, 142, 153, 255};
@@ -32,7 +34,8 @@ static struct {
     SDL_Texture *frame;
     rs_font *f_title, *f_menu, *f_small;
     float font_h;            /* window height the fonts were baked for */
-    char data[1024], fonts[1024], cfg[1024];
+    char data[1024], fonts[1024], cfg[1024], settings[1024];
+    int set_page, set_sel;   /* settings screen: 0 Grafica, 1 Audio e lingua */
     screen scr, back_to;
     int sel, ctl_sel, ctl_slot;
     int has_game;
@@ -48,8 +51,8 @@ static struct {
 
 static const char *main_items[] = {"Gioca", "Grafica", "Comandi", "Audio e lingua", "Esci"};
 #define MAIN_N 5
-static const char *pause_items[] = {"Riprendi", "Comandi", "Esci dal gioco"};
-#define PAUSE_N 3
+static const char *pause_items[] = {"Riprendi", "Comandi", "Grafica", "Audio e lingua", "Esci dal gioco"};
+#define PAUSE_N 5
 
 /* ---------- drawing helpers ---------- */
 
@@ -123,6 +126,95 @@ static void draw_menu(float x, float y, float w, const char **items, int n, int 
     }
 }
 
+/* ---------- settings ---------- */
+
+static const char *const V_YESNO[] = {"No", "Sì"};
+static const char *const V_SMOOTH[] = {"Nitido", "Morbido"};
+static const char *const V_TEXF[] = {"Come l'originale", "Sempre morbido", "Sempre nitido"};
+static const char *const V_LANG[] = {"English", "Français", "Deutsch", "Español", "Italiano"};
+static const int LANG_ID[] = {1, 2, 4, 3, 5};   /* PSP_SYSTEMPARAM language ids */
+static const char *const V_VOL[] = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"};
+
+static struct { int fullscreen, smooth, texf, lang, volume; } S = {1, 1, 0, 4, 10};
+
+typedef struct { const char *key, *name, *help; const char *const *vals; int n; int *v; int page; } setting;
+static const setting SETTINGS[] = {
+    {"fullscreen", "Schermo intero", "Su Steam Deck resta a schermo intero.", V_YESNO, 2, &S.fullscreen, 0},
+    {"smooth", "Filtro immagine", "Come viene ingrandita l'immagine della PSP.", V_SMOOTH, 2, &S.smooth, 0},
+    {"texfilter", "Filtro texture", "Morbido sempre, nitido sempre, o come il gioco.", V_TEXF, 3, &S.texf, 0},
+    {"language", "Lingua del gioco", "Testi e voci del gioco. Vale dal prossimo avvio.", V_LANG, 5, &S.lang, 1},
+    {"volume", "Volume", "Volume generale del gioco.", V_VOL, 11, &S.volume, 1},
+};
+#define SETTINGS_N ((int)(sizeof SETTINGS / sizeof SETTINGS[0]))
+
+static void settings_apply(void) {
+    SDL_SetWindowFullscreen(A.win, S.fullscreen != 0);
+    if (A.frame) SDL_SetTextureScaleMode(A.frame, S.smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+    psp_ge_set_texture_filter(S.texf);
+    psp_utility_set_language(LANG_ID[S.lang]);
+    rs_game_set_volume((float)S.volume / 10.0f);
+}
+
+static void settings_save(void) {
+    FILE *f = fopen(A.settings, "w");
+    if (!f) return;
+    for (int i = 0; i < SETTINGS_N; i++) fprintf(f, "%s=%d\n", SETTINGS[i].key, *SETTINGS[i].v);
+    fclose(f);
+}
+
+static void settings_load(void) {
+    FILE *f = fopen(A.settings, "r");
+    if (!f) return;
+    char line[128];
+    while (fgets(line, sizeof line, f)) {
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = 0;
+        const int v = atoi(eq + 1);
+        for (int i = 0; i < SETTINGS_N; i++)
+            if (!strcmp(line, SETTINGS[i].key) && v >= 0 && v < SETTINGS[i].n) *SETTINGS[i].v = v;
+    }
+    fclose(f);
+}
+
+/* Index into SETTINGS of the k-th row on the current page, or -1. */
+static int settings_row(int k) {
+    for (int i = 0, seen = 0; i < SETTINGS_N; i++)
+        if (SETTINGS[i].page == A.set_page && seen++ == k) return i;
+    return -1;
+}
+static int settings_rows(void) {
+    int n = 0;
+    for (int i = 0; i < SETTINGS_N; i++) n += SETTINGS[i].page == A.set_page;
+    return n;
+}
+
+static void draw_settings(int w, int h) {
+    float u = h / 1080.0f;
+    rs_text(A.f_small, 110 * u, 90 * u, A.set_page ? "AUDIO E LINGUA" : "GRAFICA", C_FAINT);
+    float y0 = 190 * u, row = 74 * u;
+    for (int k = 0, i; (i = settings_row(k)) >= 0; k++) {
+        const setting *st = &SETTINGS[i];
+        float y = y0 + k * row;
+        int active = k == A.set_sel;
+        if (active) fill(100 * u, y, w - 200 * u, row - 10 * u, C_RED);
+        rs_text(A.f_menu, 126 * u, y + (row - 10 * u - rs_font_height(A.f_menu)) / 2, st->name, active ? C_TEXT : C_DIM);
+        char val[96];
+        SDL_snprintf(val, sizeof val, "<   %s   >", st->vals[*st->v]);
+        rs_text(A.f_menu, w * 0.55f, y + (row - 10 * u - rs_font_height(A.f_menu)) / 2, val, active ? C_TEXT : C_DIM);
+    }
+    const int cur = settings_row(A.set_sel);
+    if (cur >= 0) rs_text(A.f_small, 110 * u, y0 + settings_rows() * row + 30 * u, SETTINGS[cur].help, C_DIM);
+    draw_hints(w, h, "Cambia", "Indietro");
+}
+
+static void open_settings(int page, screen back) {
+    A.set_page = page;
+    A.set_sel = 0;
+    A.back_to = back;
+    A.scr = SCR_SETTINGS;
+}
+
 /* ---------- preparing from the player's ISO ---------- */
 
 static int SDLCALL prepare_thread(void *unused) {
@@ -182,8 +274,8 @@ static void draw_main(int w, int h) {
         }
     } else if (A.sel == 1) {
         rs_text(A.f_menu, tx, ty, "Grafica", C_TEXT);
-        rs_text(A.f_small, tx, ty + 1.6f * lh, "Risoluzione interna, widescreen e 60 fps", C_DIM);
-        rs_text(A.f_small, tx, ty + 2.6f * lh, "arrivano con il nuovo renderer.", C_DIM);
+        rs_text(A.f_small, tx, ty + 1.6f * lh, "Schermo intero, filtro immagine e texture.", C_DIM);
+        rs_text(A.f_small, tx, ty + 2.6f * lh, "Risoluzione interna e widescreen in arrivo.", C_DIM);
     } else if (A.sel == 2) {
         rs_text(A.f_menu, tx, ty, "Comandi", C_TEXT);
         rs_text(A.f_small, tx, ty + 1.6f * lh, "Rimappa ogni tasto, anche i tasti dorsali", C_DIM);
@@ -191,6 +283,7 @@ static void draw_main(int w, int h) {
     } else if (A.sel == 3) {
         rs_text(A.f_menu, tx, ty, "Audio e lingua", C_TEXT);
         rs_text(A.f_small, tx, ty + 1.6f * lh, "Inglese, francese, tedesco, spagnolo, italiano.", C_DIM);
+        rs_text(A.f_small, tx, ty + 2.6f * lh, "E il volume del gioco.", C_DIM);
     } else {
         rs_text(A.f_menu, tx, ty, "Esci", C_TEXT);
     }
@@ -234,7 +327,7 @@ static void draw_game(int w, int h) {
     static uint32_t px[PSP_W * PSP_H];
     if (!A.frame) {
         A.frame = SDL_CreateTexture(A.r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, PSP_W, PSP_H);
-        SDL_SetTextureScaleMode(A.frame, SDL_SCALEMODE_LINEAR);
+        SDL_SetTextureScaleMode(A.frame, S.smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         /* The PSP's display ignores the framebuffer's alpha (it is stencil). */
         SDL_SetTextureBlendMode(A.frame, SDL_BLENDMODE_NONE);
     }
@@ -325,11 +418,26 @@ static int handle(const SDL_Event *e) {
                 if (SDL_GetAtomicInt(&A.preparing)) { /* busy */ }
                 else if (!A.has_game) choose_iso();
                 else if (rs_game_start(A.data) == 0) A.scr = SCR_GAME;
-            } else if (A.sel == 2) { A.back_to = SCR_MAIN; A.scr = SCR_CONTROLS; A.ctl_sel = A.ctl_slot = 0; }
+            } else if (A.sel == 1) open_settings(0, SCR_MAIN);
+            else if (A.sel == 2) { A.back_to = SCR_MAIN; A.scr = SCR_CONTROLS; A.ctl_sel = A.ctl_slot = 0; }
+            else if (A.sel == 3) open_settings(1, SCR_MAIN);
             else if (A.sel == 4) return 0;
         }
         if (n == NAV_PAUSE && e->type == SDL_EVENT_KEY_DOWN) return 0;
         break;
+    case SCR_SETTINGS: {
+        const int rows = settings_rows(), i = settings_row(A.set_sel);
+        if (n == NAV_UP) A.set_sel = (A.set_sel + rows - 1) % rows;
+        if (n == NAV_DOWN) A.set_sel = (A.set_sel + 1) % rows;
+        if (i >= 0 && (n == NAV_LEFT || n == NAV_RIGHT || n == NAV_OK)) {
+            const setting *st = &SETTINGS[i];
+            *st->v = (*st->v + (n == NAV_LEFT ? st->n - 1 : 1)) % st->n;
+            settings_apply();
+            settings_save();
+        }
+        if (n == NAV_BACK || n == NAV_PAUSE) { A.scr = A.back_to; A.sel = 0; }
+        break;
+    }
     case SCR_CONTROLS:
         if (n == NAV_UP) A.ctl_sel = (A.ctl_sel + RS_ACT_COUNT - 1) % RS_ACT_COUNT;
         if (n == NAV_DOWN) A.ctl_sel = (A.ctl_sel + 1) % RS_ACT_COUNT;
@@ -350,6 +458,8 @@ static int handle(const SDL_Event *e) {
         if (n == NAV_OK) {
             if (A.sel == 0) A.scr = SCR_GAME;
             else if (A.sel == 1) { A.back_to = SCR_PAUSE; A.scr = SCR_CONTROLS; A.ctl_sel = A.ctl_slot = 0; }
+            else if (A.sel == 2) open_settings(0, SCR_PAUSE);
+            else if (A.sel == 3) open_settings(1, SCR_PAUSE);
             else return 0;
         }
         break;
@@ -373,10 +483,13 @@ static void default_paths(int argc, char **argv) {
         if (!strcmp(argv[i], "--screen")) {
             if (!strcmp(argv[i + 1], "controls")) A.scr = SCR_CONTROLS;
             if (!strcmp(argv[i + 1], "game")) A.scr = SCR_GAME;
+            if (!strcmp(argv[i + 1], "graphics")) { A.scr = SCR_SETTINGS; A.set_page = 0; }
+            if (!strcmp(argv[i + 1], "audio")) { A.scr = SCR_SETTINGS; A.set_page = 1; }
         }
     }
     char *pref = SDL_GetPrefPath("gomualbe", "ReShadows");
     snprintf(A.cfg, sizeof A.cfg, "%scontrols.cfg", pref ? pref : "");
+    snprintf(A.settings, sizeof A.settings, "%ssettings.cfg", pref ? pref : "");
     SDL_free(pref);
 }
 
@@ -408,6 +521,8 @@ int main(int argc, char **argv) {
     SDL_SetRenderVSync(A.r, 1);
     SDL_SetRenderDrawBlendMode(A.r, SDL_BLENDMODE_BLEND);
     SDL_HideCursor();
+    settings_load();
+    settings_apply();
     A.has_game = rs_game_available(A.data);
     A.t0 = SDL_GetTicks();
     if (A.shot[0]) SDL_SetWindowFullscreen(A.win, false);
@@ -424,7 +539,8 @@ int main(int argc, char **argv) {
             if (e.type == SDL_EVENT_QUIT) run = 0;
             rs_input_event(&e);
             if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11)
-                SDL_SetWindowFullscreen(A.win, !(SDL_GetWindowFlags(A.win) & SDL_WINDOW_FULLSCREEN));
+            { S.fullscreen = !(SDL_GetWindowFlags(A.win) & SDL_WINDOW_FULLSCREEN);
+                SDL_SetWindowFullscreen(A.win, S.fullscreen != 0); settings_save(); }
             else if (run) run = handle(&e);
         }
         if (A.scr == SCR_GAME) {
@@ -440,6 +556,10 @@ int main(int argc, char **argv) {
         if (rs_game_running()) draw_game(w, h);
         else draw_background(w, h);
         if (A.scr == SCR_MAIN) draw_main(w, h);
+        else if (A.scr == SCR_SETTINGS) {
+            if (rs_game_running()) fill(0, 0, (float)w, (float)h, (SDL_Color){6, 7, 10, 230});
+            draw_settings(w, h);
+        }
         else if (A.scr == SCR_CONTROLS || A.scr == SCR_CAPTURE) {
             if (rs_game_running()) fill(0, 0, (float)w, (float)h, (SDL_Color){6, 7, 10, 230});
             draw_controls(w, h);
