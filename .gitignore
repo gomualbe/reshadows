@@ -1,0 +1,19 @@
+# game data: never committed
+*.iso
+*.cso
+*.BIN
+*.prx
+*.PBP
+original_assets/
+work/
+keys/
+# generated / build
+build/
+dist/
+.venv/
+__pycache__/
+*.egg-info/
+# local
+mods/
+patch/
+.claude/settings.local.json
