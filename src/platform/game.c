@@ -101,6 +101,7 @@ void rs_game_debug_dump(void) {
     psp_hle_dump_counts(stderr, 40);
     psp_hle_dump_recent(stderr);
     fprintf(stderr, "vblanks %llu\n", (unsigned long long)psp_display_vblanks());
+    psp_ge_profile_dump(stderr);
 }
 
 int rs_game_running(void) { return SDL_GetAtomicInt(&g_running); }
