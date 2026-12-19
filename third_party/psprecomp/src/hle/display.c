@@ -15,6 +15,8 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <time.h>
 
 #define PSP_SCREEN_W 480
 #define PSP_SCREEN_H 272
@@ -41,7 +43,18 @@ void psp_display_reset(void) {
     g_vblank_count = 0;
 }
 
-void psp_display_init(void) { psp_display_reset(); }
+/* Opt-in 60 fps (RS_FPS=60). The recompiled game reads these through the
+ * `imm_var` hints (config/hints.toml): its frame step (1/30 s = 0x3D08xxxx,
+ * lui half only) and the "minimum vblanks per frame" its graphics object is
+ * built with (2). Defaults are the original values, so 30 fps is unchanged. */
+uint32_t psp_dt_hi = 0x3D080000u;
+uint32_t psp_min_vblank = 2;
+
+void psp_display_init(void) {
+    const char *e = getenv("RS_FPS");
+    if (e && atoi(e) >= 60) { psp_dt_hi = 0x3C880000u; psp_min_vblank = 1; }
+    psp_display_reset();
+}
 
 uint64_t psp_display_vblanks(void) { return g_vblank_count; }
 uint32_t psp_display_framebuffer(void) { return g_fb_addr; }
@@ -84,6 +97,7 @@ int psp_display_read(uint32_t *out) {
 
 /* ---- the calls ----------------------------------------------------------- */
 
+static void trace_fps(int which);
 static void hle_SetMode(void) {
     g_mode   = psp_arg(0);
     g_mode_w = psp_arg(1);
@@ -93,6 +107,7 @@ static void hle_SetMode(void) {
 
 static void hle_SetFrameBuf(void) {
     /* (topaddr, bufferwidth, pixelformat, sync) */
+    trace_fps(1);
     g_fb_addr   = psp_arg(0);
     g_fb_width  = psp_arg(1);
     g_fb_format = psp_arg(2);
@@ -109,7 +124,17 @@ static void hle_SetFrameBuf(void) {
 static void hle_GetVcount(void) { psp_ret((uint32_t)g_vblank_count); }
 static void hle_GetFramePerSec(void) { psp_cpu.f[0] = 59.9400599f; }
 
+static uint64_t g_nvb, g_nfb;
+static void trace_fps(int which) {
+    static int on = -1; static uint64_t t0;
+    if (on < 0) on = getenv("RS_TRACE_FPS") != NULL;
+    if (!on) return;
+    if (which) g_nfb++; else g_nvb++;
+    uint64_t now = (uint64_t)clock() * 1000 / CLOCKS_PER_SEC;
+    if (now - t0 >= 2000) { fprintf(stderr, "fps: vblankwaits=%llu setfb=%llu per %llums\n", (unsigned long long)g_nvb, (unsigned long long)g_nfb, (unsigned long long)(now - t0)); g_nvb = g_nfb = 0; t0 = now; }
+}
 static void hle_WaitVblank(void) {
+    trace_fps(0);
     g_vblank_count++;
     /* A frame boundary is the guest asking for time to pass, so it is the third
      * point where an interrupt is delivered (src/hle/intrman.c) -- and, on one

@@ -155,6 +155,21 @@ static void emit_static_call_tail(ectx *c, uint32_t target) {
 /* `ind` is the indentation, so a delay slot emitted inside an `if` body lines
  * up. Returns nothing: unhandled opcodes emit a trap rather than nothing, so
  * a gap is loud at run time instead of silently doing the wrong thing. */
+/* imm_var hint: the instruction at in->addr takes its immediate from a global. */
+static int imm_hook(ectx *c, const a_insn *in, const char *ind, const char *rt, const char *rs) {
+    if (!c->hints) return 0;
+    for (int i = 0; i < c->hints->nimm; i++) {
+        if (c->hints->imm[i] != in->addr) continue;
+        const char *v = c->hints->imm_name[i];
+        if (in->op == A_LUI)
+            fprintf(c->out, "%s{ extern uint32_t %s; %s = %s; }\n", ind, v, rt, v);
+        else
+            fprintf(c->out, "%s{ extern uint32_t %s; %s = %s | %s; }\n", ind, v, rt, rs, v);
+        return 1;
+    }
+    return 0;
+}
+
 static void emit_simple(ectx *c, const a_insn *in, const char *ind) {
     FILE *f = c->out;
     const char *rd = RN[in->rd], *rs = RN[in->rs], *rt = RN[in->rt];
@@ -221,12 +236,14 @@ static void emit_simple(ectx *c, const a_insn *in, const char *ind) {
         fprintf(f, "%s%s = %s & 0x%Xu;\n", ind, rt, rs, (unsigned)in->imm); return;
     case A_ORI:
         if (DEST_ZERO(in->rt)) break;
+        if (imm_hook(c, in, ind, rt, rs)) return;
         fprintf(f, "%s%s = %s | 0x%Xu;\n", ind, rt, rs, (unsigned)in->imm); return;
     case A_XORI:
         if (DEST_ZERO(in->rt)) break;
         fprintf(f, "%s%s = %s ^ 0x%Xu;\n", ind, rt, rs, (unsigned)in->imm); return;
     case A_LUI:
         if (DEST_ZERO(in->rt)) break;
+        if (imm_hook(c, in, ind, rt, "")) return;
         fprintf(f, "%s%s = 0x%08Xu;\n", ind, rt, (unsigned)in->imm << 16); return;
 
     /* --- shifts. The helpers exist because C leaves shift-by->=32 undefined

@@ -140,7 +140,20 @@ static int parse_address(lex *L, uint32_t *out) {
     return 0;
 }
 
+static int g_table;   /* 0 = label, 1 = imm_var */
+
 static int push_label(lex *L, a_hints *h, uint32_t addr) {
+    if (g_table == 1) {
+        uint32_t *q = (uint32_t *)realloc(h->imm, (size_t)(h->nimm + 1) * sizeof *q);
+        if (!q) return err_at(L, L->line, "out of memory");
+        h->imm = q;
+        char (*nn)[48] = (char (*)[48])realloc(h->imm_name, (size_t)(h->nimm + 1) * 48);
+        if (!nn) return err_at(L, L->line, "out of memory");
+        h->imm_name = nn;
+        strcpy(h->imm_name[h->nimm], h->imm_var);
+        h->imm[h->nimm++] = addr;
+        return 0;
+    }
     for (int i = 0; i < h->nlabels; i++)
         if (h->labels[i] == addr) return 0;         /* listing it twice is not an error */
 
@@ -178,7 +191,7 @@ static int parse_at_array(lex *L, a_hints *h) {
 }
 
 int a_hints_load(const char *path, a_hints *out, char *err, size_t errlen) {
-    if (out) { out->labels = NULL; out->nlabels = 0; }
+    if (out) { memset(out, 0, sizeof *out); }
     if (err && errlen) err[0] = '\0';
     if (!path) return 0;                 /* no hints file is not a failure */
 
@@ -209,7 +222,9 @@ int a_hints_load(const char *path, a_hints *out, char *err, size_t errlen) {
             advance(&L);
             advance(&L);
 
-            if (strcmp(name, "label") != 0) {
+            g_table = 0;
+            if (strcmp(name, "imm_var") == 0) { g_table = 1; out->imm_var[0] = '\0'; }
+            else if (strcmp(name, "label") != 0) {
                 char msg[160];
                 snprintf(msg, sizeof msg,
                          "unknown hints table `%s`; this build understands `label`",
@@ -240,6 +255,18 @@ int a_hints_load(const char *path, a_hints *out, char *err, size_t errlen) {
         advance(&L);
         skip_ws(&L);
 
+        if (g_table == 1 && strcmp(key, "var") == 0) {
+            if (cur(&L) != '"') { rc = err_at(&L, L.line, "`var` takes a quoted C identifier"); break; }
+            advance(&L);
+            size_t n = 0;
+            while (!at_end(&L) && cur(&L) != '"' && n + 1 < sizeof out->imm_var) {
+                out->imm_var[n++] = cur(&L); advance(&L);
+            }
+            out->imm_var[n] = '\0';
+            if (cur(&L) != '"') { rc = err_at(&L, L.line, "unterminated `var` string"); break; }
+            advance(&L);
+            continue;
+        }
         if (strcmp(key, "at") != 0) {
             char msg[160];
             snprintf(msg, sizeof msg,
@@ -266,4 +293,9 @@ void a_hints_free(a_hints *h) {
     free(h->labels);
     h->labels = NULL;
     h->nlabels = 0;
+    free(h->imm);
+    free(h->imm_name);
+    h->imm = NULL;
+    h->imm_name = NULL;
+    h->nimm = 0;
 }

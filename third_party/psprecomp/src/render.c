@@ -26,6 +26,8 @@ static uint32_t g_fb_addr, g_fb_stride;
 static int      g_fb_fmt = 3;
 static uint64_t g_pixels;
 static uint64_t g_bad_texels;
+static int g_sw_fast = 1;   /* fast paths; off only for the differential test */
+void psp_render_sw_set_fast(int on) { g_sw_fast = on; }
 
 uint64_t psp_render_pixels(void) { return g_pixels; }
 void     psp_render_reset_pixels(void) { g_pixels = 0; g_bad_texels = 0; }
@@ -192,6 +194,9 @@ uint32_t psp_tex_fetch(const psp_draw_state *st, int x, int y) {
 static uint32_t tex_combine(const psp_draw_state *st, uint32_t t, uint32_t c) {
     int r, g, b, a;
     const int ta = st->tex_alpha;
+    /* Modulate by opaque white is the texel itself. */
+    if (g_sw_fast && c == 0xFFFFFFFFu && st->tex_func == 0 && !st->tex_double)
+        return ta ? t : (t | 0xFF000000u);
     switch (st->tex_func) {
     case 0:   /* modulate */
         r = mul8(R(t), R(c)); g = mul8(G(t), G(c)); b = mul8(B(t), B(c));
@@ -261,6 +266,15 @@ static int factor(int code, int is_src, int ch, uint32_t s, uint32_t d, uint32_t
 }
 
 static uint32_t blend(const psp_draw_state *st, uint32_t s, uint32_t d) {
+    if (g_sw_fast && st->blend_op == 0 && st->blend_src == 2 && st->blend_dst == 3) {
+        /* The usual alpha blend: source * a + destination * (1 - a). */
+        const int al = (int)A(s);
+        if (al == 255) return s;
+        if (al == 0) return d & 0x00FFFFFFu;
+        const int ia = 255 - al;
+        return rgba(mul8((int)R(s), al) + mul8((int)R(d), ia), mul8((int)G(s), al) + mul8((int)G(d), ia),
+                    mul8((int)B(s), al) + mul8((int)B(d), ia), al);
+    }
     int out[3];
     for (int ch = 0; ch < 3; ch++) {
         int sc = (int)((s >> (ch * 8)) & 0xFF), dc = (int)((d >> (ch * 8)) & 0xFF);
@@ -292,6 +306,9 @@ typedef struct {
     uint8_t       *z;      /* depth buffer, NULL when absent */
     const uint8_t *tex;    /* level 0, NULL: checked fetch */
     uint32_t       rowb;   /* texture bytes per row */
+    uint32_t       texlen; /* bytes of tex that are mapped; a texel past it takes the checked fetch */
+    int            has_pal; /* pal[] holds the expanded CLUT for a T4/T8 texture */
+    uint32_t       pal[256];
 } sw_ctx;
 
 static sw_ctx g_ctx;
@@ -330,6 +347,7 @@ static uint32_t tex_fast(const psp_draw_state *st, int x, int y) {
     const uint32_t off = st->tex_swizzle
         ? (((uint32_t)y >> 3) * (g_ctx.rowb / 16) + (xb >> 4)) * 128 + ((uint32_t)y & 7) * 16 + (xb & 15)
         : (uint32_t)y * g_ctx.rowb + xb;
+    if (off + (uint32_t)(bpp < 8 ? 1 : bpp / 8) > g_ctx.texlen) return psp_tex_fetch(st, x, y);
     const uint8_t *p = g_ctx.tex + off;
     switch (st->tex_fmt) {
     case PSP_TPSM_565: case PSP_TPSM_5551: case PSP_TPSM_4444:
@@ -337,8 +355,10 @@ static uint32_t tex_fast(const psp_draw_state *st, int x, int y) {
     case PSP_TPSM_8888:
         return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
     case PSP_TPSM_T4:
+        if (g_ctx.has_pal) return g_ctx.pal[(p[0] >> ((x & 1) * 4)) & 0xF];
         return clut_entry(st, (p[0] >> ((x & 1) * 4)) & 0xF);
     case PSP_TPSM_T8:
+        if (g_ctx.has_pal) return g_ctx.pal[p[0]];
         return clut_entry(st, p[0]);
     case PSP_TPSM_T16:
         return clut_entry(st, (uint32_t)p[0] | ((uint32_t)p[1] << 8));
@@ -478,7 +498,7 @@ static void sw_tri(const psp_vertex *a, const psp_vertex *b, const psp_vertex *c
             float la = ((float)w1 + h1) * inv, lb = ((float)w2 + h2) * inv, lc = ((float)w0 + h0) * inv;
             k->frags++;
             uint32_t col = c->rgba;
-            if (st->gouraud) {
+            if (st->gouraud && !(g_sw_fast && a->rgba == b->rgba && b->rgba == c->rgba)) {
                 col = rgba((int)(R(a->rgba) * la + R(b->rgba) * lb + R(c->rgba) * lc + 0.5f),
                            (int)(G(a->rgba) * la + G(b->rgba) * lb + G(c->rgba) * lc + 0.5f),
                            (int)(B(a->rgba) * la + B(b->rgba) * lb + B(c->rgba) * lc + 0.5f),
@@ -522,6 +542,66 @@ static void sw_sprite(const psp_vertex *a, const psp_vertex *b, const psp_draw_s
         flat.tex_linear = 0;
         st = &flat;
     }
+    if (cx1 < cx0 || cy1 < cy0) return;
+
+    /* Fast path for the 2D UI: 32-bit framebuffer, nearest texels, no depth.
+     * Same arithmetic as fragment(), with the per-draw decisions hoisted out of
+     * the pixel loop and the common modulate/replace and src-alpha blend
+     * written out. */
+    const int zbuf = st->ztest && g_ctx.z;
+    if (g_sw_fast && g_ctx.fb && g_fb_fmt == 3 && !st->clear && st->tex_enable && g_ctx.tex && !st->tex_linear &&
+        !zbuf && st->tex_fmt != PSP_TPSM_DXT1 && st->tex_fmt != PSP_TPSM_DXT3 &&
+        st->tex_fmt != PSP_TPSM_DXT5) {
+        const uint32_t col = b->rgba;
+        const int ta = st->tex_alpha;
+        /* 0: generic tex_combine, 1: texel as is (alpha from col unless ta) */
+        int comb = 0;
+        if (!st->tex_double && st->tex_func == 0 && col == 0xFFFFFFFFu) comb = 1;       /* modulate by white */
+        else if (!st->tex_double && st->tex_func == 3) comb = 2;                           /* replace */
+        const int sa = st->blend && st->blend_op == 0 && st->blend_src == 2 && st->blend_dst == 3;
+        const int tw = st->tex_w, th = st->tex_h;
+        const int plain = st->tex_fmt == PSP_TPSM_8888 && !st->tex_swizzle;
+        for (int y = cy0; y <= cy1; y++) {
+            const float v = a->v + ((float)(y - a->y) + 0.5f) * dv;
+            int ty = (int)v;
+            if (v < 0 && (float)ty != v) ty--;
+            ty = wrap(ty, th, st->tex_clamp_v);
+            const uint8_t *trow = plain ? g_ctx.tex + (size_t)ty * g_ctx.rowb : NULL;
+            uint8_t *dst = g_ctx.fb + ((size_t)y * g_fb_stride + (size_t)cx0) * 4u;
+            for (int x = cx0; x <= cx1; x++, dst += 4) {
+                const float u = a->u + ((float)(x - a->x) + 0.5f) * du;
+                int tx = (int)u;
+                if (u < 0 && (float)tx != u) tx--;
+                uint32_t t;
+                if (plain && (size_t)ty * g_ctx.rowb + (size_t)tw * 4u <= g_ctx.texlen) {
+                    tx = wrap(tx, tw, st->tex_clamp_u); memcpy(&t, trow + (size_t)tx * 4u, 4);
+                } else t = tex_fast(st, tx, ty);
+                uint32_t c;
+                if (comb == 1) c = ta ? t : (t | 0xFF000000u);
+                else if (comb == 2) c = (t & 0x00FFFFFFu) | ((ta ? t : col) & 0xFF000000u);
+                else c = tex_combine(st, t, col);
+                if (st->atest && !alpha_pass(st, c)) continue;
+                if (st->blend) {
+                    uint32_t d; memcpy(&d, dst, 4);
+                    if (sa) {
+                        const int al = (int)A(c);
+                        if (al == 255) { /* result is the source colour, alpha 255 */ }
+                        else if (al == 0) c = d & 0x00FFFFFFu;
+                        else {
+                            const int ia = 255 - al;
+                            const int r = mul8((int)R(c), al) + mul8((int)R(d), ia);
+                            const int g = mul8((int)G(c), al) + mul8((int)G(d), ia);
+                            const int bb = mul8((int)B(c), al) + mul8((int)B(d), ia);
+                            c = rgba(r, g, bb, al);
+                        }
+                    } else c = blend(st, c, d);
+                }
+                memcpy(dst, &c, 4);
+            }
+        }
+        return;
+    }
+
     for (int y = cy0; y <= cy1; y++)
         for (int x = cx0; x <= cx1; x++)
             fragment(st, x, y, b->rgba, a->u + ((float)(x - a->x) + 0.5f) * du,
@@ -679,17 +759,48 @@ static int sw_parallel(int prim, const psp_vertex *v, int count, const psp_draw_
 #endif
 
 static void sw_draw(int prim, const psp_vertex *v, int count, const psp_draw_state *st) {
+    static int env_done;
+    if (!env_done) { env_done = 1; if (getenv("PSPRECOMP_NO_FAST")) g_sw_fast = 0; }   /* reference path, for diffing */
     if (!g_fb_addr || !g_fb_stride) return;
     const uint32_t bytes = g_fb_fmt == 3 ? 4u : 2u;
     g_ctx.fb = psp_mem_ptr(g_fb_addr, g_fb_stride * 272u * bytes);
     g_ctx.z = (st->zaddr && st->zbw > 0) ? psp_mem_ptr(st->zaddr, (uint32_t)st->zbw * 272u * 2u) : NULL;
     g_ctx.tex = NULL;
+    g_ctx.has_pal = 0;
     if (st->tex_enable && st->tex_fmt < PSP_TPSM_DXT1 && st->tex_w > 0 && st->tex_h > 0 && st->tex_bw > 0) {
         g_ctx.rowb = (uint32_t)st->tex_bw * (uint32_t)TEX_BPP[st->tex_fmt] / 8;
         uint32_t rows = (uint32_t)st->tex_h;
         if (st->tex_swizzle) rows = (rows + 7u) & ~7u;
-        if (st->tex_host) g_ctx.tex = (uint8_t *)st->tex_host;
-        else if (g_ctx.rowb) g_ctx.tex = psp_mem_ptr(st->tex_addr, g_ctx.rowb * rows);
+        g_ctx.texlen = g_ctx.rowb * rows;
+        if (st->tex_host) { g_ctx.tex = (uint8_t *)st->tex_host; g_ctx.texlen = 0xFFFFFFFFu; }
+        else if (g_ctx.rowb) {
+            g_ctx.tex = psp_mem_ptr(st->tex_addr, g_ctx.texlen);
+            /* A texture that runs off the end of VRAM (a 512-row buffer holding a
+             * 272-row picture) cannot be mapped whole: map the longest prefix. */
+            for (uint32_t i = 15; g_sw_fast && !g_ctx.tex && i >= 1; i--) {
+                uint32_t r = (rows * i / 16 + 7u) & ~7u;
+                if (r == 0) break;
+                g_ctx.texlen = g_ctx.rowb * r;
+                g_ctx.tex = psp_mem_ptr(st->tex_addr, g_ctx.texlen);
+            }
+        }
+    }
+
+    /* A palette texture looks its CLUT up per texel; expand it once per draw
+     * when the draw is big enough to pay for it. */
+    if (g_sw_fast && g_ctx.tex && st->clut && (st->tex_fmt == PSP_TPSM_T4 || st->tex_fmt == PSP_TPSM_T8)) {
+        int x0 = 1 << 30, x1 = -(1 << 30), y0 = 1 << 30, y1 = -(1 << 30);
+        for (int i = 0; i < count; i++) {
+            if (v[i].x < x0) x0 = v[i].x;
+            if (v[i].x > x1) x1 = v[i].x;
+            if (v[i].y < y0) y0 = v[i].y;
+            if (v[i].y > y1) y1 = v[i].y;
+        }
+        const int n = st->tex_fmt == PSP_TPSM_T4 ? 16 : 256;
+        if (x1 >= x0 && (long)(x1 - x0) * (long)(y1 - y0) >= (long)n * 4) {
+            for (int i = 0; i < n; i++) g_ctx.pal[i] = clut_entry(st, (uint32_t)i);
+            g_ctx.has_pal = 1;
+        }
     }
 
     sw_clip k = { st->sc_x0, st->sc_y0, st->sc_x1, st->sc_y1, 0 };

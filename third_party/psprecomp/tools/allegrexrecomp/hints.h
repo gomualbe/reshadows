@@ -46,6 +46,14 @@ extern "C" {
 typedef struct a_hints {
     uint32_t *labels;   /* addresses forced to be dispatch entries */
     int       nlabels;
+    /* [[imm_var]]: lui/ori instructions whose immediate is read at run time
+     * from a C global instead (lui: the global holds the value already shifted
+     * left by 16), so the host can change a constant the game builds in code,
+     * e.g. the 1/30 s frame step. */
+    uint32_t *imm;
+    char    (*imm_name)[48];
+    int       nimm;
+    char      imm_var[48];     /* parser: `var` of the table being read */
 } a_hints;
 
 /* Load `path` into `*out` (zeroed first, so a failed load leaves it empty).

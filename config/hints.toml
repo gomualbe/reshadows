@@ -6,3 +6,15 @@
 # so they have to be named to be dispatch targets.
 [[label]]
 at = [0x08B71A98, 0x08B71AB0, 0x08B71AD0]
+
+# Optional 60 fps mode (RS_FPS=60, see third_party/psprecomp/src/hle/display.c).
+# The game's frame step 1/30 s (0x3D088889) is built by lui/ori at four sites;
+# only the lui differs from 1/60 (0x3C88). They read a runtime global instead.
+[[imm_var]]
+var = "psp_dt_hi"
+at = [0x08833060, 0x088A8868, 0x088B8490, 0x08A71700]
+
+# Minimum vblanks per frame the graphics object is constructed with (2 = 30 fps).
+[[imm_var]]
+var = "psp_min_vblank"
+at = [0x08830D04]

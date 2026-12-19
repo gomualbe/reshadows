@@ -16,6 +16,7 @@
 #include "psprecomp/cpu.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
@@ -671,6 +672,78 @@ static void test_lighting(void) {
     CHECK(pixel(240, 136) == 0xFF000000u, "light across the face: no diffuse: 0x%08X", pixel(240, 136));
 }
 
+
+/* The sprite fast path must be bit-identical to the generic per-fragment path. */
+extern void psp_render_sw_set_fast(int on);
+static uint32_t g_rng = 12345u;
+static uint32_t rnd(void) { g_rng = g_rng * 1664525u + 1013904223u; return g_rng >> 8; }
+
+static void test_sprite_fast_path(void) {
+    const psp_render_backend *be = &psp_render_software;
+    static uint8_t ref[512 * 272 * 4];
+    int bad = 0;
+    for (int it = 0; it < 400; it++) {
+        psp_draw_state st;
+        memset(&st, 0, sizeof st);
+        st.tex_enable = 1;
+        st.tex_fmt = (int[]){ 3, 3, 3, 0, 1, 2, 4, 5 }[rnd() % 8];
+        st.tex_w = 32; st.tex_h = 32; st.tex_bw = 32;
+        st.tex_addr = TEX;
+        st.tex_swizzle = (rnd() % 5) == 0;
+        st.tex_clamp_u = rnd() & 1; st.tex_clamp_v = rnd() & 1;
+        st.tex_func = (int[]){ 0, 0, 3, 1, 2, 4 }[rnd() % 6];
+        st.tex_alpha = rnd() & 1;
+        st.tex_double = (rnd() % 6) == 0;
+        st.tex_linear = rnd() & 1;
+        st.blend = rnd() % 3 != 0;
+        st.blend_op = rnd() % 8 == 0 ? (int)(rnd() % 6) : 0;
+        st.blend_src = rnd() % 4 ? 2 : (int)(rnd() % 11);
+        st.blend_dst = rnd() % 4 ? 3 : (int)(rnd() % 11);
+        st.blend_sfix = rnd(); st.blend_dfix = rnd();
+        st.atest = rnd() % 4 == 0; st.atest_func = (int)(rnd() % 8); st.atest_ref = (int)(rnd() & 255); st.atest_mask = 255;
+        st.sc_x0 = 0; st.sc_y0 = 0; st.sc_x1 = 479; st.sc_y1 = 271;
+        static uint8_t clut[1024];
+        for (int i = 0; i < 1024; i++) clut[i] = (uint8_t)rnd();
+        st.clut = clut; st.clut_fmt = (int)(rnd() % 4); st.clut_mask = 255; st.clut_shift = 0;
+        for (uint32_t i = 0; i < 32 * 32 * 4; i++) psp_write8(TEX + i, (uint8_t)rnd());
+        const int vram_tex = rnd() % 6 == 0;   /* 512x512 8888 at the end of VRAM: only a prefix maps */
+        if (vram_tex) {
+            st.tex_addr = 0x04180000u; st.tex_fmt = 3; st.tex_w = st.tex_h = st.tex_bw = 512;
+            for (uint32_t i = 0; i < 0x20000; i++) psp_write8(0x04180000u + i, (uint8_t)rnd());
+            for (uint32_t i = 0; i < 0x20000; i++) psp_write8(0x041D0000u + i, (uint8_t)rnd());
+        }
+        psp_vertex v[3];
+        memset(v, 0, sizeof v);
+        v[0].x = (int)(rnd() % 100) - 10; v[0].y = (int)(rnd() % 60) - 10;
+        v[1].x = v[0].x + 1 + (int)(rnd() % 40) * ((rnd() & 1) ? 1 : -1); v[1].y = v[0].y + 1 + (int)(rnd() % 30);
+        const int ints = rnd() % 2;
+        v[0].u = (float)(int)(rnd() % 40) - (ints ? 0.0f : 0.3f); v[0].v = (float)(int)(rnd() % 40);
+        v[1].u = v[0].u + (float)(v[1].x - v[0].x) * (ints ? 1.0f : 0.75f); v[1].v = v[0].v + (float)(v[1].y - v[0].y);
+        v[1].rgba = rnd() % 2 ? 0xFFFFFFFFu : (rnd() | (rnd() % 3 ? 0xFF000000u : 0u));
+        if (vram_tex) { const int dv0 = 230 + (int)(rnd() % 60); v[0].v += (float)dv0; v[1].v += (float)dv0; v[2].v += (float)dv0; }
+        const int tri = rnd() % 2;
+        if (tri) {
+            v[2].x = v[0].x + (int)(rnd() % 40); v[2].y = v[0].y + 1 + (int)(rnd() % 30);
+            v[2].u = v[0].u + (float)(int)(rnd() % 30); v[2].v = v[0].v + (float)(int)(rnd() % 30);
+            st.gouraud = rnd() & 1;
+            const uint32_t e = rnd() % 2 ? v[1].rgba : (rnd() | 0xFF000000u);
+            v[0].rgba = rnd() % 2 ? v[1].rgba : e; v[2].rgba = rnd() % 2 ? v[1].rgba : e;
+            if (rnd() % 2) v[0].rgba = v[2].rgba = v[1].rgba;
+        }
+        be->set_target(FB, 512, 3);
+        for (int pass = 0; pass < 2; pass++) {
+            g_rng ^= 0; /* same fb start for both */
+            for (uint32_t i = 0; i < 512 * 70 * 4; i++) psp_write8(FB + i, (uint8_t)((i * 2654435761u) >> 13));
+            psp_render_sw_set_fast(pass == 0);
+            be->draw(tri ? PSP_PRIM_TRIANGLES : PSP_PRIM_SPRITES, v, tri ? 3 : 2, &st);
+            if (pass == 0) for (uint32_t i = 0; i < 512 * 70 * 4; i++) ref[i] = psp_read8(FB + i);
+            else for (uint32_t i = 0; i < 512 * 70 * 4; i++) if (ref[i] != psp_read8(FB + i)) { bad++; break; }
+        }
+    }
+    psp_render_sw_set_fast(1);
+    CHECK(bad == 0, "sprite fast path differs from the generic path in %d of 400 draws", bad);
+}
+
 int main(void) {
     if (psp_mem_init() != 0) { printf("memory init failed\n"); return 1; }
     psp_cpu_reset();
@@ -694,6 +767,7 @@ int main(void) {
     test_vertex_flow();
     test_lighting();
     test_backend_selection();
+    test_sprite_fast_path();
 
     psp_mem_free();
     printf(failures ? "raster: %d failure(s)\n" : "raster: all tests passed\n", failures);
