@@ -1092,7 +1092,7 @@ int psp_gl_frame(uint32_t *out) {
 int psp_gl_scale(void) { return g_scale; }
 int psp_gl_width(void) { return g_wpx; }
 
-/* RS_ASPECT / the "Formato" setting: "16:9", "16:10", "21:9", ... ("" = original). Call after psp_gl_attach and
+/* RS_ASPECT / the "Formato" setting: "16:9", "21:9", ... ("" = original). Call after psp_gl_attach and
  * before the game runs: it also tells the game (psp_aspect_hi/lo, read by the imm_var hints) so its projection
  * and culling use the wider aspect. The original aspect leaves everything byte-identical. */
 void psp_gl_set_aspect(const char *spec) {

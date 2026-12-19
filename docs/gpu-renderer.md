@@ -1,6 +1,6 @@
 # GPU renderer (phase 1)
 
-`RS_RENDERER=gl` (default `sw`). OpenGL 3.3 core, GLSL 330 at run time, no GL headers/loader library
+The GPU renderer is the default (settings `renderer`); `RS_RENDERER=sw` forces software, `RS_RENDERER=gl` forces GPU. Any GL failure falls back to software. OpenGL 3.3 core, GLSL 330 at run time, no GL headers/loader library
 (`third_party/psprecomp/src/render_gl.c` takes a `getproc` from the host). `RS_GL_SCALE=n` sets the
 internal scale S (default 1; every FBO/viewport/scissor size goes through S).
 
@@ -46,7 +46,8 @@ and a render thread of its own (nothing to gain over the UI thread at 60 Hz). Ba
   not done; the readback is ~1 ms.
 - **Internal scale** `RS_GL_SCALE=1..4` (or Settings: "Risoluzione interna"): FBOs, viewport, scissor scale; CPU uploads
   (movie CSC) are upscaled bilinearly; the window texture is 480S x 272S. Shots (`RS_SHOT_GUEST`) are saved at that size.
-- **Settings** (`renderer`, `resolution`): applied at the next game start; `RS_RENDERER` / `RS_GL_SCALE` override.
+- **Settings** (`renderer`, `resolution`): applied at the next game start; `RS_RENDERER` / `RS_GL_SCALE` override. A fresh settings file defaults to the GPU renderer; on a Steam Deck (`SteamDeck=1` or SteamOS) also 3x (16:10 is narrower than 480:272, so the original format already fills the width). Saved values are never overridden.
+- The window's SDL renderer (OpenGL on Linux) shares the main thread, so `rs_game_frame` re-makes the GL context current before each frame.
 
 ## CPU reads of GPU-written VRAM
 Not detectable: guest memory is a flat array and loads/stores are compiled inline, so the runtime sees no read of a framebuffer
@@ -61,7 +62,7 @@ does not do them either), lines/points, SFIX+alpha-doubling combos with fixed-fu
 aliasing at non-matching offsets, CPU writes into a shown framebuffer other than the movie CSC, mipmaps.
 Open visual difference: the "sense" view (ring overlay) is ~7/255 off the software result in G/B (cause not found).
 
-## Widescreen (`RS_ASPECT=16:9|16:10|21:9`, or Settings: "Formato")
+## Widescreen (`RS_ASPECT=16:9|21:9`, or Settings: "Formato")
 GL renderer only; the software renderer ignores it. Default = original 480:272, byte-identical behaviour.
 - **Game side**: the 480/272 aspect (0x3FE1E1E2) is built by lui/ori at three sites - camera object (+0x3C8, 0x0881BDC0),
   graphics context (+0x100624, 0x08830D68) and the perspective call (0x0893F6C0, fov 0x3F05F92D near 10 far 1e6). They read

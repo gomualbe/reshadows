@@ -136,12 +136,12 @@ static const char *const V_SMOOTH[] = {"Nitido", "Morbido"};
 static const char *const V_TEXF[] = {"Come l'originale", "Sempre morbido", "Sempre nitido"};
 static const char *const V_REND[] = {"Software", "GPU (OpenGL)"};
 static const char *const V_RES[] = {"1x (480x272)", "2x (960x544)", "3x (1440x816)", "4x (1920x1088)"};
-static const char *const V_ASP[] = {"Originale (480:272)", "16:9", "16:10", "21:9"};
+static const char *const V_ASP[] = {"Originale (480:272)", "16:9", "21:9"};
 static const char *const V_LANG[] = {"English", "Français", "Deutsch", "Español", "Italiano"};
 static const int LANG_ID[] = {1, 2, 4, 3, 5};   /* PSP_SYSTEMPARAM language ids */
 static const char *const V_VOL[] = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"};
 
-static struct { int fullscreen, smooth, texf, lang, volume, gpu, res, aspect; } S = {1, 1, 0, 4, 10, 0, 0, 0};
+static struct { int fullscreen, smooth, texf, lang, volume, gpu, res, aspect; } S = {1, 1, 0, 4, 10, 1, 0, 0};   /* the GPU renderer is the default */
 
 typedef struct { const char *key, *name, *help; const char *const *vals; int n; int *v; int page; } setting;
 static const setting SETTINGS[] = {
@@ -150,7 +150,7 @@ static const setting SETTINGS[] = {
     {"texfilter", "Filtro texture", "Morbido sempre, nitido sempre, o come il gioco.", V_TEXF, 3, &S.texf, 0},
     {"renderer", "Rendering", "Software o scheda grafica. Vale dal prossimo avvio del gioco.", V_REND, 2, &S.gpu, 0},
     {"resolution", "Risoluzione interna", "Solo con la scheda grafica. Vale dal prossimo avvio del gioco.", V_RES, 4, &S.res, 0},
-    {"aspect", "Formato", "Schermo largo (solo con la scheda grafica): l'immagine 3D si allarga, i menu restano centrati. Vale dal prossimo avvio del gioco.", V_ASP, 4, &S.aspect, 0},
+    {"format", "Formato", "Schermo largo (solo con la scheda grafica): l'immagine 3D si allarga, i menu restano centrati. Vale dal prossimo avvio del gioco.", V_ASP, 3, &S.aspect, 0},
     {"language", "Lingua del gioco", "Testi e voci del gioco. Vale dal prossimo avvio.", V_LANG, 5, &S.lang, 1},
     {"volume", "Volume", "Volume generale del gioco.", V_VOL, 11, &S.volume, 1},
 };
@@ -204,7 +204,22 @@ static void settings_save(void) {
     fclose(f);
 }
 
+/* Steam Deck (SteamDeck=1 or SteamOS): a fresh settings file starts at 3x (1440x816, shown at
+ * 1280x725 on its 1280x800 panel). Only the defaults; anything in the file wins. */
+static int on_steam_deck(void) {
+    const char *e = getenv("SteamDeck");
+    if (e && *e && strcmp(e, "0")) return 1;
+    FILE *f = fopen("/etc/os-release", "r");
+    if (!f) return 0;
+    char l[128];
+    int deck = 0;
+    while (fgets(l, sizeof l, f)) if (!strncmp(l, "ID=", 3)) deck = !strncmp(l + 3, "steamos", 7) || !strncmp(l + 3, "\"steamos\"", 9);
+    fclose(f);
+    return deck;
+}
+
 static void settings_load(void) {
+    if (on_steam_deck()) S.res = 2;   /* 16:10 is narrower than 480:272: the original format already fills the width */
     FILE *f = fopen(A.settings, "r");
     if (!f) return;
     char line[128];

@@ -279,6 +279,7 @@ void rs_game_debug_dump(void) {
 int rs_game_running(void) { return SDL_GetAtomicInt(&g_running); }
 /* RS_RENDERER=gl: the GE draws on the GPU. The context lives in a hidden window on this (the main)
  * thread; the GE thread only records, psp_gl_frame() below executes it. RS_GL_SCALE=n renders at n x. */
+static SDL_Window *g_glwin; static SDL_GLContext g_glctx;
 static int g_gl, g_pref_gpu, g_pref_scale = 1, g_pref_aspect;
 /* The settings screen's choice; RS_RENDERER / RS_GL_SCALE (test aids) win when set. Read at game start. */
 void rs_game_set_renderer(int gpu, int scale, int aspect) { g_pref_gpu = gpu; g_pref_scale = scale < 1 ? 1 : scale; g_pref_aspect = aspect; }
@@ -295,11 +296,12 @@ static void gl_setup(void) {
     SDL_Window *w = SDL_CreateWindow("ReShadows GL", 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     SDL_GLContext c = w ? SDL_GL_CreateContext(w) : NULL;
     if (!c || !SDL_GL_MakeCurrent(w, c)) { fprintf(stderr, "gl: no context (%s), staying on software\n", SDL_GetError()); return; }
+    g_glwin = w; g_glctx = c;
     const char *sc = getenv("RS_GL_SCALE");
     if (psp_gl_attach(gl_proc, sc ? SDL_atoi(sc) : g_pref_scale) != 0) { fprintf(stderr, "gl: missing functions, staying on software\n"); return; }
-    { static const char *const ASP[] = {"", "16:9", "16:10", "21:9"};   /* the settings screen's "Formato"; RS_ASPECT wins */
+    { static const char *const ASP[] = {"", "16:9", "21:9"};   /* the settings screen's "Formato"; RS_ASPECT wins */
       const char *ra = getenv("RS_ASPECT");
-      psp_gl_set_aspect(ra ? ra : ASP[g_pref_aspect >= 0 && g_pref_aspect < 4 ? g_pref_aspect : 0]); }
+      psp_gl_set_aspect(ra ? ra : ASP[g_pref_aspect >= 0 && g_pref_aspect < 3 ? g_pref_aspect : 0]); }
     psp_render_select("gl");
     g_gl = 1;
 }
@@ -308,6 +310,8 @@ int rs_game_scale(void) { return g_gl ? psp_gl_scale() : 1; }
 int rs_game_width(void) { return g_gl ? psp_gl_width() : 480; }
 int rs_game_frame(uint32_t *px) {
     if (!rs_game_running()) return -1;
+    /* The window's own SDL renderer (OpenGL on Linux) shares this thread and makes its context current; take ours back. */
+    if (g_gl && SDL_GL_GetCurrentContext() != g_glctx) SDL_GL_MakeCurrent(g_glwin, g_glctx);
     return g_gl ? psp_gl_frame(px) : psp_display_read(px);
 }
 /* RS_AUTOPRESS=1: a test aid for unattended runs. Taps START, then CROSS,
