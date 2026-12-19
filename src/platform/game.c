@@ -150,7 +150,7 @@ static void audio_open(void) {
 enum { SYM_CROSS, SYM_CIRCLE, SYM_SQUARE, SYM_TRIANGLE, SYM_START, SYM_N };
 static const struct { uint32_t hash; uint8_t sym; } PROMPT_TEX[] = {
     { 0x69E04EA5u, SYM_CROSS },
-    { 0x0BD65EC8u, SYM_CIRCLE },
+    { 0x0BD65EC8u, SYM_CIRCLE }, { 0x0BD55EC8u, SYM_CIRCLE },   /* seen in dumps */
     { 0x9BB28D7Eu, SYM_SQUARE }, { 0x7E8C8BAEu, SYM_SQUARE },   /* pulse frames */
     { 0x6973E081u, SYM_SQUARE }, { 0xAC9007BDu, SYM_SQUARE },
     { 0x883530C9u, SYM_START },                                   /* 64x32 pill */
