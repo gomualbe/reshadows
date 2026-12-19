@@ -8,6 +8,8 @@
 #ifndef RS_HAVE_FFMPEG
 
 int  rs_atrac_ffmpeg_init(const char *data_dir) { (void)data_dir; return 0; }
+int  rs_ffmpeg_load(void) { return 0; }
+void *rs_ffmpeg_func(const char *name) { (void)name; return 0; }
 void rs_atrac_ffmpeg_shutdown(void) {}
 
 #else
@@ -117,7 +119,7 @@ static SDL_SharedObject *load_lib(const char *name) {
     return o;
 }
 
-static int load_ffmpeg(void) {
+static int load_ffmpeg_once(void) {
 #if defined(_WIN32)
     static const char *const names[4] = { "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll" };
 #elif defined(__APPLE__)
@@ -148,6 +150,22 @@ static int load_ffmpeg(void) {
     }
     return 1;
 }
+
+/* Shared with the movie player: load once, then resolve further symbols by name. */
+int rs_ffmpeg_load(void) {
+    static int state;                       /* 0 untried, 1 loaded, -1 failed */
+    if (!state) state = load_ffmpeg_once() ? 1 : -1;
+    return state > 0;
+}
+void *rs_ffmpeg_func(const char *name) {
+    if (!rs_ffmpeg_load()) return NULL;
+    for (int i = 0; i < 4; i++) {
+        void *f = (void *)SDL_LoadFunction(g_lib[i], name);
+        if (f) return f;
+    }
+    return NULL;
+}
+#define load_ffmpeg rs_ffmpeg_load
 
 static uint32_t rd32(const uint8_t *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
 

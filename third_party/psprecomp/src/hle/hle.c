@@ -219,6 +219,7 @@ const char *psp_str(uint32_t addr, char *dst, size_t cap) {
 
 void psp_stubs_register(void);
 void psp_atrac_register(void);
+void psp_mpeg_register(void);
 
 static void miss_context(void) { psp_trace_dump(); psp_hle_dump_recent(stderr); }
 
@@ -244,4 +245,5 @@ void psp_hle_init(void) {
     psp_power_register();
     psp_stubs_register();
     psp_atrac_register();   /* replaces the sceAtrac3plus refusals */
+    psp_mpeg_register();    /* replaces the sceMpeg refusals */
 }

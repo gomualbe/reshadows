@@ -13,6 +13,10 @@ extern "C" {
 int  rs_atrac_ffmpeg_init(const char *data_dir);
 void rs_atrac_ffmpeg_shutdown(void);
 
+/* The FFmpeg loader, shared with the movie player (mpeg_ffmpeg.c). */
+int   rs_ffmpeg_load(void);
+void *rs_ffmpeg_func(const char *name);
+
 #ifdef __cplusplus
 }
 #endif

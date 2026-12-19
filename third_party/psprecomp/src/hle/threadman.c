@@ -1487,16 +1487,21 @@ static uint32_t wait_flag(uint32_t timeout) {
 static void hle_WaitEventFlag(void) { psp_ret(wait_flag(tmo(psp_arg(4)))); }
 
 static void hle_ReferEventFlagStatus(void) {
+    /* Polling the status of a flag is a spin: on the PSP the threads it waits
+     * for preempt the spinner, here they only run if the spinner lets them. */
+    static unsigned spins;
+    if ((++spins & 15) == 0) psp_threadman_yield();
     psp_evflag *f = find_flag(psp_arg(0));
     if (!f) { psp_ret(SCE_KERNEL_ERROR_UNKNOWN_UID); return; }
     uint32_t info = psp_arg(1);
     if (info) {
         uint32_t size = psp_read32(info);
-        if (size >= 40) {
+        /* SceKernelEventFlagInfo: size, name[32], attr, initPattern, currentPattern, numWaitThreads */
+        if (size >= 48) {
             for (uint32_t i = 4; i < size && i < 52; i += 4) psp_write32(info + i, 0);
             for (int i = 0; i < 31 && f->name[i]; i++) psp_write8(info + 4 + i, (uint8_t)f->name[i]);
-            psp_write32(info + 40, f->pattern);   /* currentPattern */
-            psp_write32(info + 36, f->pattern);   /* initPattern (unknown: best effort) */
+            psp_write32(info + 40, f->pattern);   /* initPattern (unknown: best effort) */
+            psp_write32(info + 44, f->pattern);   /* currentPattern */
         }
     }
     psp_ret(SCE_KERNEL_ERROR_OK);

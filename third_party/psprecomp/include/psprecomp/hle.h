@@ -234,6 +234,28 @@ typedef void (*psp_atrac_provider)(const uint8_t *head, uint32_t head_len, int32
                                    int16_t *out, int n, int channels);
 void psp_atrac_set_provider(psp_atrac_provider p);
 
+
+/* sceMpeg movie playback is delegated to the host. `header` is the 2048-byte
+ * PSMF header the game hands to sceMpegQueryStreamOffset; open() identifies the
+ * movie from it (NULL: unknown, the movie ends at once). Positions are byte
+ * offsets into the stream data (after the header) so the ringbuffer accounting
+ * can follow what the game has "read". Without a provider sceMpegCreate fails
+ * as it always did, and a game skips its movies. */
+typedef struct psp_mpeg_provider {
+    void *(*open)(const uint8_t *header, uint32_t len);
+    void  (*close)(void *m);
+    /* Next AU in stream order: 1 and its PTS (90 kHz), size, end offset; 0 at the end. */
+    int   (*next_video)(void *m, int64_t *pts, uint32_t *size, uint32_t *end_pos);
+    /* Decode the AU last returned by next_video to RGBA8888 (w*h*4 bytes).
+     * 1: a frame is ready; 0: the decoder needs more input. */
+    int   (*decode_video)(void *m, uint8_t *rgba, int *w, int *h);
+    int   (*next_audio)(void *m, int64_t *pts, uint32_t *size, uint32_t *end_pos);
+    /* Decode the AU last returned by next_audio to interleaved stereo S16;
+     * returns frames written (<= max_frames). */
+    int   (*decode_audio)(void *m, int16_t *pcm, int max_frames);
+} psp_mpeg_provider;
+void psp_mpeg_set_provider(const psp_mpeg_provider *p);
+
 /* Wall time spent in GE display lists and rasterising so far. */
 void psp_ge_profile_dump(FILE *f);
 

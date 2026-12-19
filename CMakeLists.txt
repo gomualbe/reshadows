@@ -64,10 +64,10 @@ if(RS_FFMPEG_CANDIDATES)
     list(GET RS_FFMPEG_CANDIDATES 0 RS_FFMPEG_DEFAULT)
 endif()
 set(RS_FFMPEG_DIR "${RS_FFMPEG_DEFAULT}" CACHE PATH "FFmpeg shared build (include/, bin/) for music; optional")
-target_sources(reshadows PRIVATE src/platform/atrac_ffmpeg.c)
+target_sources(reshadows PRIVATE src/platform/atrac_ffmpeg.c src/platform/mpeg_ffmpeg.c)
 if(RS_FFMPEG_DIR AND EXISTS "${RS_FFMPEG_DIR}/include/libavcodec/avcodec.h")
     message(STATUS "ReShadows: ATRAC3plus music via FFmpeg from ${RS_FFMPEG_DIR}")
-    set_source_files_properties(src/platform/atrac_ffmpeg.c PROPERTIES
+    set_source_files_properties(src/platform/atrac_ffmpeg.c src/platform/mpeg_ffmpeg.c PROPERTIES
         COMPILE_DEFINITIONS RS_HAVE_FFMPEG=1
         INCLUDE_DIRECTORIES "${RS_FFMPEG_DIR}/include")
     if(WIN32)

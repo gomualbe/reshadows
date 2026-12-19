@@ -54,6 +54,7 @@ add_library(psprecomp STATIC
     src/hle/misc.c
     src/hle/stubs.c
     src/hle/atrac.c
+    src/hle/mpeg.c
     src/hle/savedata.c
 )
 

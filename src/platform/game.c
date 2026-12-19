@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include "game.h"
 #include "atrac_ffmpeg.h"
+#include "mpeg_ffmpeg.h"
 #include "text.h"
 
 #include <psprecomp/cpu.h>
@@ -250,6 +251,7 @@ int rs_game_start(const char *data) {
     if (SDL_GetAtomicInt(&g_running)) return 0;
     audio_open();
     rs_atrac_ffmpeg_init(data);
+    rs_mpeg_ffmpeg_init(data);
     SDL_strlcpy(g_data, data, sizeof g_data);
     SDL_SetAtomicInt(&g_running, 1);
     SDL_PropertiesID props = SDL_CreateProperties();
