@@ -42,7 +42,9 @@
  *
  * ## The clock
  *
- * Time is virtual: `park_us()` advances it by the amount the guest asked for,
+ * Time is virtual: `park_us()` moves it up to the waiter's own deadline (concurrent
+ * waits share the time, they do not add up; with pacing on it follows the host
+ * clock instead, see vnow()). It used to advance by the amount the guest asked for,
  * and a park of an unbounded duration advances it a tick at a time. Real time
  * is capped (`REAL_TICK_US`) so that a game asking for a 100 ms delay does not
  * make a 30 s bring-up run take minutes. 1 ms of guest time therefore costs at
@@ -275,6 +277,29 @@ static uint64_t g_wait_gaveup;      /* unbounded waits that ran out of ticks */
 static uint64_t g_vtime_us;         /* see the clock note above */
 static uint64_t g_epoch_us;         /* wall clock at reset, so time never stops */
 
+/* With pacing on (the game), guest time IS real time: every park waits its
+ * timeout for real and the clock integrates the host clock, so a vblank is
+ * 16.7 ms of guest time and a DelayThread(N) is N us, as on the console. A
+ * stall of the host (a drag of the window, a debugger) is clamped so the guest
+ * does not see a jump. With pacing off (tests, RS_NOPACE) time is virtual:
+ * a timed-out park moves the clock to its own deadline and nothing else. */
+#define PACE_MAX_STEP_US 50000ull
+static int g_pacing;
+static uint64_t g_pace_last;
+static uint64_t vnow(void) {
+#if PSPRECOMP_REAL_THREADS
+    if (g_pacing) {
+        uint64_t now = host_deadline_us();
+        if (now > g_pace_last) {
+            uint64_t d = now - g_pace_last;
+            g_vtime_us += d < PACE_MAX_STEP_US ? d : PACE_MAX_STEP_US;
+        }
+        g_pace_last = now;
+    }
+#endif
+    return g_vtime_us;
+}
+
 static uint64_t host_now_us(void) {
 #if PSPRECOMP_REAL_THREADS
     return host_epoch_us();
@@ -379,7 +404,7 @@ static int handover_wait_locked(void) {
  * passes a tick, so no wait can be unbounded in practice.
  *
  * Returns 1 if a wakeup arrived, 0 if the timeout expired. */
-static int park_us(uint64_t timeout_us) {
+static int park_abs(uint64_t timeout_us, uint64_t wake_at) {
     psp_thread *t = g_tls_me;
     int depth = g_tls_depth;
 
@@ -405,7 +430,8 @@ static int park_us(uint64_t timeout_us) {
 
     int woken = 0;
     if (t) {
-        uint64_t real = timeout_us < REAL_TICK_US ? timeout_us : REAL_TICK_US;
+        uint64_t cap = g_pacing ? 20000ull : REAL_TICK_US;
+        uint64_t real = timeout_us < cap ? timeout_us : cap;
         host_mutex_lock(&t->wlock);
         if (!t->woken) {
             uint64_t dl = host_deadline_us() + real;
@@ -441,11 +467,24 @@ static int park_us(uint64_t timeout_us) {
                     HANDOVER_CAP_US / 1000);
     }
 
-    if (timeout_us && !g_tls_no_vtime) g_vtime_us += timeout_us;
+    if (t) {
+        /* Guest time passes once for everybody: the deadline was fixed when
+         * the thread parked (the clock then, plus its timeout), and the clock
+         * moves up to it, never past it and never back. Threads that park
+         * concurrently share the same stretch of time instead of adding
+         * their timeouts together. */
+        if (g_pacing) vnow();
+        else if (wake_at && wake_at > g_vtime_us) g_vtime_us = wake_at;
+    } else if (g_pacing) vnow();
+    else if (timeout_us && !g_tls_no_vtime) g_vtime_us += timeout_us;
     g_parks++;
     if (t) { t->parks++; psp_cpu = t->ctx; g_current = t; }
     TRACE_SCHED("park done: %s woken=%d\n", t ? t->name : "(none)", woken);
     return woken;
+}
+
+static int park_us(uint64_t timeout_us) {
+    return park_abs(timeout_us, (timeout_us && !g_tls_no_vtime) ? vnow() + timeout_us : 0);
 }
 
 #else
@@ -557,6 +596,7 @@ void psp_threadman_reset(void) {
     g_handovers_expired = 0;
     g_vtime_us = 0;
     g_epoch_us = host_now_us();
+    g_pace_last = 0;
 
 #if PSPRECOMP_REAL_THREADS
     /* The caller is running the module entry: it holds the CPU from here. */
@@ -608,8 +648,12 @@ static void boot_record(void) {
  * "let the others run". */
 void psp_threadman_yield(void) { park_for(W_DELAY, TICK_US); }
 
-static int g_pacing;
-void psp_threadman_set_pacing(int on) { g_pacing = on; }
+void psp_threadman_set_pacing(int on) {
+#if PSPRECOMP_REAL_THREADS
+    g_pace_last = host_deadline_us();
+#endif
+    g_pacing = on;
+}
 
 /* Hold a vblank wait to the real 59.94 Hz clock. The waiting is done as
  * parks, so the CPU goes to the game's other threads (audio, streaming)
@@ -630,7 +674,7 @@ static void pace_frame(void) {
 
 void psp_threadman_frame_wait(void) {
     deliver_tick();
-    park_for(W_DELAY, FRAME_US);
+    park_for(W_DELAY, g_pacing ? TICK_US : FRAME_US);   /* paced: the clock is the host's */
     if (g_pacing) pace_frame();
 }
 
@@ -777,7 +821,7 @@ static uint32_t tmo(uint32_t ptr) {
 
 static uint32_t wait_loop(int (*ready)(void *), void *ctx, uint64_t timeout_us,
                           int kind, const char *what, const char *name) {
-    uint64_t deadline = timeout_us ? g_vtime_us + timeout_us : 0;
+    uint64_t deadline = timeout_us ? vnow() + timeout_us : 0;
     uint64_t ticks = 0;
 
     for (;;) {
@@ -790,7 +834,7 @@ static uint32_t wait_loop(int (*ready)(void *), void *ctx, uint64_t timeout_us,
         return SCE_KERNEL_ERROR_WAIT_TIMEOUT;
 #endif
         check_terminated();
-        if (deadline && g_vtime_us >= deadline) return SCE_KERNEL_ERROR_WAIT_TIMEOUT;
+        if (deadline && vnow() >= deadline) return SCE_KERNEL_ERROR_WAIT_TIMEOUT;
         if (!deadline && ++ticks > WAIT_TICKS_MAX) {
 #if PSPRECOMP_REAL_THREADS
             if (others_alive()) {
@@ -807,7 +851,7 @@ static uint32_t wait_loop(int (*ready)(void *), void *ctx, uint64_t timeout_us,
             }
         }
         uint64_t step = TICK_US;
-        if (deadline && deadline - g_vtime_us < step) step = deadline - g_vtime_us;
+        { uint64_t vn = vnow(); if (deadline && deadline > vn && deadline - vn < step) step = deadline - vn; }
         if (step == 0) step = 1;
         park_for(kind, step);
     }
@@ -1090,6 +1134,14 @@ static void hle_DeleteThread(void) {
  * same shape with a wakeup as its exit. */
 static void park_ticks(uint64_t us, int kind) {
     uint64_t left = us ? us : TICK_US;
+#if PSPRECOMP_REAL_THREADS
+    if (g_pacing) {   /* the clock is the host's: wait until the deadline, not a count of ticks that each overrun */
+        const uint64_t due = vnow() + left;
+        for (uint64_t vn; (vn = vnow()) < due;)
+            park_for(kind, due - vn < TICK_US ? due - vn : TICK_US);
+        return;
+    }
+#endif
     while (left) {
         uint64_t step = left < TICK_US ? left : TICK_US;
         park_for(kind, step);
@@ -1224,7 +1276,7 @@ static void hle_GetThreadStackFreeSize(void) {
 /* Kept ahead of the epoch the run started at, so a game that compares two
  * readings -- or against a value it stored at startup -- never sees time go
  * backwards, and so the value is in the same range a real clock would give. */
-static uint64_t now_us(void) { return g_epoch_us + g_vtime_us; }
+static uint64_t now_us(void) { return g_epoch_us + vnow(); }
 
 static void hle_GetSystemTime(void) {
     uint32_t out = psp_arg(0);
@@ -1777,7 +1829,7 @@ static int g_alarm_delivering;
 static uint32_t alarm_set(uint64_t us, uint32_t handler, uint32_t common) {
     for (int i = 0; i < MAX_ALARMS; i++) {
         if (g_alarm[i].used) continue;
-        g_alarm[i] = (psp_alarm){ g_next_uid++, handler, common, g_vtime_us + us, 1 };
+        g_alarm[i] = (psp_alarm){ g_next_uid++, handler, common, vnow() + us, 1 };
         return g_alarm[i].uid;
     }
     return SCE_KERNEL_ERROR_NO_MEMORY;
@@ -1800,14 +1852,14 @@ static void deliver_alarms(void) {
     g_alarm_delivering = 1;
     for (int i = 0; i < MAX_ALARMS; i++) {
         psp_alarm *a = &g_alarm[i];
-        if (!a->used || g_vtime_us < a->due) continue;
+        if (!a->used || vnow() < a->due) continue;
         psp_cpu_state saved = psp_cpu;
         psp_cpu.r[PSP_REG_A0] = a->common;
         psp_cpu.r[PSP_REG_RA] = 0;
         psp_call_from_host(a->handler);
         uint32_t again = psp_cpu.r[PSP_REG_V0];
         psp_cpu = saved;
-        if (again) a->due = g_vtime_us + again;
+        if (again) a->due = vnow() + again;
         else a->used = 0;
     }
     g_alarm_delivering = 0;
