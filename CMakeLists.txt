@@ -54,6 +54,9 @@ if(MSVC)
     target_compile_definitions(reshadows PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 target_link_libraries(reshadows PRIVATE rs_game psprecomp SDL3::SDL3-static)
+if(UNIX AND NOT APPLE)
+    target_link_options(reshadows PRIVATE -rdynamic)   # function names in the crash backtrace (reshadows.log)
+endif()
 add_custom_command(TARGET reshadows POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:reshadows>/assets)
 

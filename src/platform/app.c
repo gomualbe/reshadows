@@ -20,6 +20,12 @@
 #include <string.h>
 #if !defined(_WIN32)
 #include <unistd.h>
+#include <signal.h>
+#include <fcntl.h>
+#if defined(__GLIBC__) || defined(__APPLE__)
+#include <execinfo.h>
+#define RS_HAVE_BACKTRACE 1
+#endif
 #endif
 
 #include "game.h"
@@ -75,6 +81,7 @@ static struct {
     float u, w, h;           /* layout scale (1 = 1080p), output size */
     float dt;                /* seconds */
     Uint64 now;              /* ms clock (virtual in script mode) */
+    Uint64 scr_since;        /* A.now when A.scr last changed */
     int frame_no, scripted, nosave, fam_force;
     char shot_req[64];
     /* pointer */
@@ -867,7 +874,9 @@ static int do_nav(ui_nav n, int rep, int ptr) {
     case SCR_MAIN:
         if (n == NAV_UP) A.sel = step(A.sel, -1, MAIN_N, rep);
         if (n == NAV_DOWN) A.sel = step(A.sel, 1, MAIN_N, rep);
-        if (n == NAV_BACK || n == NAV_MENU) { A.conf = CONF_APP; A.conf_sel = 1; }
+        /* B on the main menu does nothing (it is how people leave submenus, so a second press must not ask to quit);
+         * Esc asks, but not right after arriving here from a submenu. */
+        if (n == NAV_MENU && A.now - A.scr_since > 400) { A.conf = CONF_APP; A.conf_sel = 1; }
         if (n == NAV_OK) {
             if (A.sel == 0) {
                 if (SDL_GetAtomicInt(&A.preparing)) { /* busy */ }
@@ -1134,7 +1143,46 @@ static int prepare_cli(int argc, char **argv) {
 }
 
 
+#if !defined(_WIN32)
+/* A crash writes the signal and a backtrace to stderr, which log_setup points at reshadows.log. */
+static void crash_handler(int sig) {
+    static const char msg[] = "\n*** ReShadows crashed, signal ";
+    char num[4] = { (char)('0' + sig / 10 % 10), (char)('0' + sig % 10), '\n', 0 };
+    (void)!write(2, msg, sizeof msg - 1);
+    (void)!write(2, num, 3);
+#ifdef RS_HAVE_BACKTRACE
+    void *bt[64];
+    backtrace_symbols_fd(bt, backtrace(bt, 64), 2);
+#endif
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+/* Started from a file manager or Steam (no terminal), stderr goes nowhere: send it to <pref>/reshadows.log
+ * (the previous run's log is kept as reshadows.old.log). */
+static void log_setup(void) {
+    static const int sigs[] = { SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT };
+    for (size_t i = 0; i < sizeof sigs / sizeof sigs[0]; i++) signal(sigs[i], crash_handler);
+    if (isatty(2)) return;
+    char *pref = SDL_GetPrefPath("gomualbe", "ReShadows");
+    if (!pref) return;
+    char path[1024], old[1024];
+    snprintf(path, sizeof path, "%sreshadows.log", pref);
+    snprintf(old, sizeof old, "%sreshadows.old.log", pref);
+    SDL_free(pref);
+    rename(path, old);
+    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    dup2(fd, 2);
+    close(fd);
+    setvbuf(stderr, NULL, _IONBF, 0);
+}
+#else
+static void log_setup(void) {}
+#endif
+
 int main(int argc, char **argv) {
+    log_setup();
     { const int rc = prepare_cli(argc, argv); if (rc >= 0) return rc; }
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK, "1"); /* back buttons when Steam Input is off */
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
@@ -1204,7 +1252,9 @@ int main(int argc, char **argv) {
         capture_tick();
         for (ui_navev ne; run && ui_in_pop(&ne, A.now);) {
             if (A.cap_end_frame == A.frame_no) continue;   /* the press that ended a remap must not also act */
+            const int scr0 = A.scr;
             if (!do_nav(ne.nav, ne.repeat, 0)) run = 0;
+            if (A.scr != scr0) A.scr_since = A.now;
         }
         if (A.scr == SCR_GAME) {
             uint32_t b; uint8_t ax, ay;

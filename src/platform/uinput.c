@@ -33,8 +33,11 @@ static unsigned held_mask(void) {
 }
 
 /* Emit one navigation unless an identical one from another source just happened. */
+/* Back and Menu count as one for the dedupe: Steam's desktop layout sends Esc along with the pad's B. */
+static ui_nav dedupe_class(ui_nav n) { return n == NAV_MENU ? NAV_BACK : n; }
+
 static int emit(ui_nav n, int src, Uint64 now) {
-    if (last.nav == n && last.src != src && now - last.t < UI_DEDUPE_MS) return 0;
+    if (dedupe_class(last.nav) == dedupe_class(n) && last.src != src && now - last.t < UI_DEDUPE_MS) return 0;
     last.nav = n; last.src = src; last.t = now;
     push(n, 0);
     return 1;
