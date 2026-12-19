@@ -132,6 +132,7 @@ void psp_vmmov(uint32_t vd, uint32_t vs, int size);
  * orientation of vmmul is not independently verified. */
 void psp_vmscl(uint32_t vd, uint32_t vs, uint32_t vt, int size);
 void psp_vtfm(uint32_t vd, uint32_t vs, uint32_t vt, int size);
+void psp_vhtfm(uint32_t vd, uint32_t vs, uint32_t vt, int size);
 void psp_vmmul(uint32_t vd, uint32_t vs, uint32_t vt, int size);
 
 /* Prefix state. Set by vpfxs/vpfxt/vpfxd; applied and cleared by the next

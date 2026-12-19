@@ -20,12 +20,15 @@ int psp_mem_watch_hits(void) { return g_whits; }
 
 static void note_write(uint32_t addr, uint32_t width) {
     if (!g_wwatch || addr + width <= g_wwatch || addr > g_wwatch) return;
-    if (g_whits++ < 8)
+    static int skip = -1;
+    if (skip < 0) { const char *e = getenv("RS_WATCH_SKIP"); skip = e ? atoi(e) : 0; }
+    if (g_whits++ >= skip && g_whits - skip <= 12)
     {
         fprintf(stderr, "write%u to 0x%08X (watch 0x%08X) from fn 0x%08X ra 0x%08X calls",
                 width * 8, addr, g_wwatch, psp_trace_last(), psp_cpu.r[PSP_REG_RA]);
         /* The return sites of the guest calls in flight, innermost first:
          * the writer is the body that called the first of them. */
+        fprintf(stderr, " [s0=%08X s1=%08X s5=%08X s6=%08X]", psp_cpu.r[16], psp_cpu.r[17], psp_cpu.r[21], psp_cpu.r[22]);
         for (const psp_frame *f = psp_cpu.frame; f && f->ret; f = f->prev)
             fprintf(stderr, " 0x%08X", f->ret);
         fprintf(stderr, "\n");
@@ -44,11 +47,16 @@ void psp_mem_watch_read(uint32_t addr) { g_rwatch = addr; g_rfn_n = 0; }
 static void note_read(uint32_t addr, uint32_t width) {
     if (!g_rwatch || addr + width <= g_rwatch || addr > g_rwatch) return;
     uint32_t fn = psp_trace_last();
+    if (fn == 0 && psp_cpu.frame) fn = psp_cpu.frame->ret;   /* no trace: key on the call site */
     for (int i = 0; i < g_rfn_n; i++) if (g_rfns[i] == fn) return;
     if (g_rfn_n < 16) {
         g_rfns[g_rfn_n++] = fn;
-        fprintf(stderr, "read%u of 0x%08X (watch 0x%08X) from fn 0x%08X\n",
-                width * 8, addr, g_rwatch, fn);
+        fprintf(stderr, "read%u of 0x%08X (watch 0x%08X) from fn 0x%08X ra 0x%08X calls",
+                width * 8, addr, g_rwatch, fn, psp_cpu.r[PSP_REG_RA]);
+        fprintf(stderr, " [s0=%08X s1=%08X s5=%08X s6=%08X]", psp_cpu.r[16], psp_cpu.r[17], psp_cpu.r[21], psp_cpu.r[22]);
+        for (const psp_frame *f = psp_cpu.frame; f && f->ret; f = f->prev)
+            fprintf(stderr, " 0x%08X", f->ret);
+        fprintf(stderr, "\n");
     }
 }
 

@@ -403,7 +403,7 @@ static void emit_simple(ectx *c, const a_insn *in, const char *ind) {
         fprintf(f, "%spsp_cpu.f[%u] = (float)(int32_t)psp_f32_to_bits(psp_cpu.f[%u]);\n",
                 ind, in->fd, in->fs); return;
     case A_CVT_W_S: case A_TRUNC_W_S:
-        fprintf(f, "%spsp_cpu.f[%u] = psp_bits_to_f32((uint32_t)(int32_t)psp_cpu.f[%u]);\n",
+        fprintf(f, "%spsp_cpu.f[%u] = psp_bits_to_f32(psp_f2i_trunc(psp_cpu.f[%u]));\n",
                 ind, in->fd, in->fs); return;
     case A_C_COND_S:
         fprintf(f, "%spsp_fpu_set_cond(psp_fcmp(%u, psp_cpu.f[%u], psp_cpu.f[%u]));\n",
@@ -553,8 +553,13 @@ static void emit_simple(ectx *c, const a_insn *in, const char *ind) {
     /* Matrix ops that need no multiply. `vsize` is the matrix order here. */
     case A_VMMUL:
         fprintf(f, "%spsp_vmmul(%u, %u, %u, %u);\n", ind, in->vd, in->vs, in->vt, in->vsize); return;
-    case A_VTFM2: case A_VTFM3: case A_VTFM4:
-        fprintf(f, "%spsp_vtfm(%u, %u, %u, %u);\n", ind, in->vd, in->vs, in->vt, in->vsize); return;
+    case A_VTFM2: case A_VTFM3: case A_VTFM4: {
+        /* The slot names the matrix order; a vector one lane narrower is the
+         * homogeneous form (vhtfm3/4): implicit 1, translation in the last column. */
+        const int order = in->op == A_VTFM2 ? 2 : in->op == A_VTFM3 ? 3 : 4;
+        fprintf(f, "%spsp_%s(%u, %u, %u, %u);\n", ind, in->vsize < order ? "vhtfm" : "vtfm",
+                in->vd, in->vs, in->vt, in->vsize); return;
+    }
     case A_VMSCL:
         fprintf(f, "%spsp_vmscl(%u, %u, %u, %u);\n", ind, in->vd, in->vs, in->vt, in->vsize); return;
     case A_VMIDT:

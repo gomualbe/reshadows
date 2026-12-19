@@ -293,6 +293,9 @@ static void hle_Lseek(void) {
     if (fseek(h->f, (long)(int64_t)off, w) != 0) { psp_ret(0xFFFFFFFFu); return; }
 
     long pos = ftell(h->f);
+    if (getenv("PSPRECOMP_TRACE_IO"))
+        fprintf(stderr, "io: lseek fd %d off 0x%llX whence %u -> 0x%lX\n",
+                (int)psp_arg(0), (unsigned long long)off, whence, pos);
     psp_cpu.r[PSP_REG_V0] = (uint32_t)pos;
     psp_cpu.r[PSP_REG_V1] = 0;
 }

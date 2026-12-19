@@ -82,6 +82,7 @@ static int SDLCALL boot_thread(void *unused) {
     psp_threadman_set_pacing(getenv("RS_NOPACE") == NULL);
     psp_ge_set_async(1);       /* the GE draws beside the game, as on hardware */
     { const char *w = getenv("RS_WATCH_WRITE"); if (w) psp_mem_watch_write((uint32_t)strtoul(w, NULL, 16)); }
+    { const char *w = getenv("RS_WATCH_READ"); if (w) psp_mem_watch_read((uint32_t)strtoul(w, NULL, 16)); }
     psp_io_set_root(g_data);   /* disc0:/X maps to <data>/disc/X */
     {   /* saves live with the user's settings, never beside the game data */
         const char *env = getenv("RS_SAVE_DIR");
@@ -320,7 +321,7 @@ int rs_game_frame(uint32_t *px) {
  * a PSP button (CROSS CIRCLE SQUARE TRIANGLE START SELECT UP DOWN LEFT RIGHT
  * L R) at that host frame, for 6 frames unless given; '#' starts a comment. */
 #define SCRIPT_MAX 512
-static struct { unsigned at, len; uint32_t mask; } g_script[SCRIPT_MAX];
+static struct { unsigned at, len; uint32_t mask; int ax, ay; } g_script[SCRIPT_MAX];
 static int g_script_n = -1;
 
 static uint32_t button_mask(const char *n) {
@@ -344,8 +345,17 @@ static void script_load(void) {
         if (h) *h = 0;
         unsigned at, len = 6;
         char name[16];
-        const int k = sscanf(line, "%u %15s %u", &at, name, &len);
+        int sx = 128, sy = 128;
+        int k = sscanf(line, "%u %15s %u", &at, name, &len);
+        if (k >= 2 && !SDL_strcasecmp(name, "STICK")) {   /* "<frame> STICK x y [frames]", 0..255, 128 = centre */
+            unsigned l2 = 6;
+            if (sscanf(line, "%u %*s %d %d %u", &at, &sx, &sy, &l2) < 3) continue;
+            g_script[g_script_n].at = at; g_script[g_script_n].len = l2; g_script[g_script_n].mask = 0;
+            g_script[g_script_n].ax = sx; g_script[g_script_n].ay = sy; g_script_n++;
+            continue;
+        }
         if (k < 2 || !button_mask(name)) continue;
+        g_script[g_script_n].ax = g_script[g_script_n].ay = -1;
         g_script[g_script_n].at = at;
         g_script[g_script_n].len = len;
         g_script[g_script_n].mask = button_mask(name);
@@ -363,8 +373,30 @@ void rs_game_input(uint32_t b, uint8_t ax, uint8_t ay) {
      * so two renderers see the same input on the same game frame. */
     const unsigned now = psp_display_shot_every() ? psp_display_guest_frames() * 2u : frame;
     for (int i = 0; i < g_script_n; i++)
-        if (now >= g_script[i].at && now < g_script[i].at + g_script[i].len) b |= g_script[i].mask;
+        if (now >= g_script[i].at && now < g_script[i].at + g_script[i].len) {
+            b |= g_script[i].mask;
+            if (g_script[i].ax >= 0) { ax = (uint8_t)g_script[i].ax; ay = (uint8_t)g_script[i].ay; }
+        }
     frame++;
+    {   /* RS_DUMP_GUEST=a,b,c: write RAM to RS_DUMP_PREFIX<n>.bin at those guest frames (debug) */
+        static const char *dl; static unsigned last;
+        if (!dl) dl = getenv("RS_DUMP_GUEST") ? getenv("RS_DUMP_GUEST") : "";
+        unsigned g = psp_display_guest_frames();
+        if (*dl && g != last) {
+            last = g;
+            const char *q = dl;
+            while (*q) {
+                unsigned v = (unsigned)strtoul(q, (char **)&q, 10);
+                if (v == g) {
+                    char fn[512]; const char *pf = getenv("RS_DUMP_PREFIX");
+                    snprintf(fn, sizeof fn, "%s%u.bin", pf ? pf : "ram", g);
+                    FILE *df = fopen(fn, "wb");
+                    if (df) { fwrite(psp_mem_ptr(0x08000000u, 0x2000000u), 1, 0x2000000u, df); fclose(df); }
+                }
+                if (*q == ',') q++; else if (*q) break;
+            }
+        }
+    }
     if (auto_on) {
         unsigned k = n++ % 120u;
         if (k < 6) b |= ((n / 120u) & 1u) ? 0x4000u : 0x0008u;

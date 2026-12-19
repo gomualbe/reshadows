@@ -419,6 +419,23 @@ static void test_matrix_transform(void) {
             CHECK_F(psp_cpu.v[d[r]], m[basis][r], "vtfm of a basis vector is that column");
     }
 
+    /* Homogeneous transform: vhtfm4 (three-lane source) on the same matrix is M * (x, y, z, 1),
+     * so it equals vtfm4 of (x, y, z, 1). */
+    {
+        int t[4], d[4];
+        psp_vfpu_regs(0x00, 4, t);          /* column vectors, so the three-lane form addresses them plainly */
+        psp_vfpu_regs(0x04, 4, d);
+        psp_cpu.v[t[0]] = 2.0f; psp_cpu.v[t[1]] = -3.0f; psp_cpu.v[t[2]] = 0.5f; psp_cpu.v[t[3]] = 1.0f;
+        psp_vtfm(0x04, 0x28, 0x00, 4);
+        float want[4];
+        for (int r = 0; r < 4; r++) want[r] = psp_cpu.v[d[r]];
+        for (int r = 0; r < 4; r++) psp_cpu.v[d[r]] = 0.0f;
+        psp_cpu.v[t[3]] = 99.0f;            /* the fourth input lane must be ignored */
+        psp_vhtfm(0x04, 0x28, 0x00, 3);
+        for (int r = 0; r < 4; r++)
+            CHECK_F(psp_cpu.v[d[r]], want[r], "vhtfm4 is a vtfm4 of (x, y, z, 1): translation kept, four lanes written");
+    }
+
     /* Multiplying by the identity must be a no-op, in both operand positions.
      * vmmul uses its first operand transposed, so M * I is written with M's
      * transposed view, 0x28 (the E form of matrix 2). */

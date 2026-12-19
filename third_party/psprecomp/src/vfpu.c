@@ -669,6 +669,33 @@ void psp_vtfm(uint32_t vd, uint32_t vs, uint32_t vt, int size) {
     for (int r = 0; r < size; r++) psp_cpu.v[d[r]] = out[r];
 }
 
+/* Homogeneous transform: the opcode slot of vtfm(n) with an (n-1)-lane source
+ * vector is vhtfm(n). The source gets an implicit trailing 1, the matrix is
+ * order n (its last column is the translation) and all n result lanes are
+ * written, as `vhtfm4.q vd, M, vs.t` does. Treating it as plain vtfm(n-1)
+ * dropped the translation: Tenchu places the player at his spawn point with
+ * one, and without it he started near the map's origin, inside a warehouse.
+ * `size` is the source width (n-1). */
+void psp_vhtfm(uint32_t vd, uint32_t vs, uint32_t vt, int size) {
+    if (!take_prefixes(psp_cpu.pc, "vhtfm")) return;
+    const int n = size + 1;
+    float m[4][4];
+    int d[4], t[4];
+    matrix_read(vs, n, m);
+    psp_vfpu_regs(vt, size, t);
+    psp_vfpu_regs(vd, n, d);
+
+    float in[4], out[4];
+    for (int i = 0; i < size; i++) in[i] = psp_cpu.v[t[i]];
+    in[size] = 1.0f;
+    for (int r = 0; r < n; r++) {
+        float sum = 0.0f;
+        for (int c = 0; c < n; c++) sum += m[r][c] * in[c];
+        out[r] = sum;
+    }
+    for (int r = 0; r < n; r++) psp_cpu.v[d[r]] = out[r];
+}
+
 /* Matrix product: Md = Ms^T * Mt. The first operand is used transposed, which
  * is why code writes `vmmul.q M000, E100, M200` (E = the transposed view) to
  * get M100 * M200.

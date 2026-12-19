@@ -220,6 +220,18 @@ static inline uint32_t psp_f32_to_bits(float v) {
 
 static inline float psp_fabs(float v)  { return v < 0.0f ? -v : v; }
 
+/* `trunc.w.s` / `cvt.w.s`: float to int32 as the Allegrex FPU does it. A plain C
+ * cast is undefined out of range and gives 0x80000000 on x86 for everything the
+ * integer cannot hold; the PSP saturates (+overflow, +inf and NaN give
+ * 0x7FFFFFFF, -overflow gives 0x80000000). A guest that divides by a zero speed
+ * and truncates the quotient must see a huge positive time, not a negative one. */
+static inline uint32_t psp_f2i_trunc(float v) {
+    if (v != v) return 0x7FFFFFFFu;
+    if (v >= 2147483648.0f) return 0x7FFFFFFFu;
+    if (v < -2147483648.0f) return 0x80000000u;
+    return (uint32_t)(int32_t)v;
+}
+
 /* Newton-Raphson would be faster but the host FPU is exact and this is not the
  * hot path in any recompiled game; correctness first. */
 static inline float psp_fsqrt(float v) {
