@@ -49,10 +49,11 @@ void psp_display_reset(void) {
  * built with (2). Defaults are the original values, so 30 fps is unchanged. */
 uint32_t psp_dt_hi = 0x3D080000u;
 uint32_t psp_min_vblank = 2;
+uint32_t psp_anim_hi = 0x3F800000u;   /* 1.0f: animation time step per frame */
 
 void psp_display_init(void) {
     const char *e = getenv("RS_FPS");
-    if (e && atoi(e) >= 60) { psp_dt_hi = 0x3C880000u; psp_min_vblank = 1; }
+    if (e && atoi(e) >= 60) { psp_dt_hi = 0x3C880000u; psp_min_vblank = 1; psp_anim_hi = 0x3F000000u; }
     psp_display_reset();
 }
 

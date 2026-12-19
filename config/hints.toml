@@ -18,3 +18,9 @@ at = [0x08833060, 0x088A8868, 0x088B8490, 0x08A71700]
 [[imm_var]]
 var = "psp_min_vblank"
 at = [0x08830D04]
+
+# Animation-track player (0x089387B8): the track time (+0x38) advances 1.0 per
+# update, i.e. per frame. At 60 fps it must advance 0.5 (lui of 1.0 / 0.5).
+[[imm_var]]
+var = "psp_anim_hi"
+at = [0x08938A7C]
