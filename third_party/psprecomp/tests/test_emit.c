@@ -1058,6 +1058,27 @@ static void check_loop_hook(void) {
     }
 }
 
+/* vcst takes its constant from bits 20..16, not from the vs field. Emitted
+ * with vs it loaded constant 0 every time, so every angle the game converted
+ * from radians to quarter turns (vcst 2/pi; vmul) became 0 and nothing rotated. */
+static void check_vcst_index(void) {
+    static const uint32_t W[] = { 0xD0650024u, 0x03E00008u, 0x00000000u };  /* vcst.s S100, VFPU_2_PI ; jr ra ; nop */
+    uint8_t code[sizeof W];
+    for (size_t i = 0; i < 3; i++) for (int b = 0; b < 4; b++) code[i * 4 + b] = (uint8_t)(W[i] >> (8 * b));
+    a_analysis an;
+    memset(&an, 0, sizeof an);
+    an.code = code; an.base = BASE; an.size = sizeof code;
+    uint32_t seed = BASE;
+    CHECK(a_discover(&an, &seed, 1) == 0, "vcst: discovery runs");
+    FILE *f = tmpfile();
+    if (!f) { CHECK(0, "vcst: tmpfile"); return; }
+    CHECK(a_emit_one(&an, BASE, f) == 0, "vcst: emit_one");
+    rewind(f);
+    char buf[4096]; size_t n = fread(buf, 1, sizeof buf - 1, f); buf[n] = 0;
+    fclose(f);
+    expect_contains(buf, "psp_vcst(36, 5, 1);", "vcst passes the index from bits 20..16");
+}
+
 int main(void) {
     uint8_t code[sizeof CODE];
     for (size_t i = 0; i < sizeof CODE / sizeof CODE[0]; i++) {
@@ -1320,6 +1341,7 @@ int main(void) {
     check_jump_runs_foreign_slot();
     check_jump_to_own_entry_is_a_loop();
     check_loop_hook();
+    check_vcst_index();
 
     if (failures) {
         printf("\n%d check(s) failed\n", failures);

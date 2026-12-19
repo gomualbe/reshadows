@@ -567,6 +567,18 @@ static void test_conversions(void) {
     }
 }
 
+/* vcst: index 5 is 2/pi, 8 pi/2, 3 sqrt(1/2). */
+static void test_vcst(void) {
+    int d[4];
+    psp_vfpu_regs(0x20, 1, d);
+    psp_vcst(0x20, 5, 1);
+    CHECK_F(psp_cpu.v[d[0]], 0.63661977f, "vcst 5 = 2/pi");
+    psp_vcst(0x20, 8, 1);
+    CHECK_F(psp_cpu.v[d[0]], 1.57079633f, "vcst 8 = pi/2");
+    psp_vcst(0x20, 3, 1);
+    CHECK_F(psp_cpu.v[d[0]], 0.70710678f, "vcst 3 = sqrt(1/2)");
+}
+
 int main(void) {
     if (psp_mem_init() != 0) { printf("memory init failed\n"); return 1; }
     psp_cpu_reset();
@@ -582,6 +594,7 @@ int main(void) {
     test_matrix_transform();
     test_vmmul_orientation();
     test_conversions();
+    test_vcst();
 
     psp_mem_free();
 
