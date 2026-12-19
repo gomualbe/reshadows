@@ -20,8 +20,10 @@
 #include <sys/stat.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <io.h>
 #define mkdir_one(p) _mkdir(p)
 #else
+#include <dirent.h>
 #define mkdir_one(p) mkdir((p), 0755)
 #endif
 
@@ -84,6 +86,35 @@ static long file_size(const char *path) {
 static int dir_exists(const char *path) {
     struct stat st;
     return stat(path, &st) == 0 && (st.st_mode & S_IFDIR);
+}
+
+/* Is there any save of this game, whatever its name? A game that does not
+ * name a save in a SIZES probe is asking just that. */
+static int any_save(const char *game) {
+    const size_t gl = strlen(game);
+    if (gl == 0) return 0;          /* a nameless game would match "." and ".." */
+    int found = 0;
+    char pat[1200];
+#ifdef _WIN32
+    struct _finddata_t fd;
+    snprintf(pat, sizeof pat, "%s/%s*", g_root, game);
+    intptr_t h = _findfirst(pat, &fd);
+    if (h == -1) return 0;
+    do { if (fd.attrib & _A_SUBDIR) found = 1; } while (!found && _findnext(h, &fd) == 0);
+    _findclose(h);
+#else
+    DIR *d = opendir(g_root);
+    if (!d) return 0;
+    struct dirent *e;
+    while (!found && (e = readdir(d)) != NULL) {
+        if (strncmp(e->d_name, game, gl) != 0) continue;
+        snprintf(pat, sizeof pat, "%s/%s", g_root, e->d_name);
+        found = dir_exists(pat);
+    }
+    closedir(d);
+#endif
+    (void)gl;
+    return found;
 }
 
 /* Guest buffer <-> host file. */
@@ -259,7 +290,7 @@ static uint32_t do_sizes(uint32_t p, const char *game) {
         char s[24], dir[1200];
         gstr(p + P_SAVE, s, sizeof s);
         save_dir(dir, sizeof dir, game, s);
-        if (!dir_exists(dir)) r = SD_ERR_SIZES_NO_DATA;
+        if (!(s[0] ? dir_exists(dir) : any_save(game))) r = SD_ERR_SIZES_NO_DATA;
     }
     const uint32_t ud = psp_read32(p + P_UTILDATA);
     if (ud) {
