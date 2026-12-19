@@ -58,7 +58,11 @@ add_custom_command(TARGET reshadows POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:reshadows>/assets)
 
 # Optional ATRAC3plus music through FFmpeg (LGPL), loaded at run time, never linked.
-file(GLOB RS_FFMPEG_CANDIDATES "${CMAKE_SOURCE_DIR}/third_party_bin/ffmpeg/*/")
+if(WIN32)
+    file(GLOB RS_FFMPEG_CANDIDATES "${CMAKE_SOURCE_DIR}/third_party_bin/ffmpeg/*/")
+else()
+    file(GLOB RS_FFMPEG_CANDIDATES "${CMAKE_SOURCE_DIR}/third_party_bin/ffmpeg-linux/*/")
+endif()
 set(RS_FFMPEG_DEFAULT "")
 if(RS_FFMPEG_CANDIDATES)
     list(GET RS_FFMPEG_CANDIDATES 0 RS_FFMPEG_DEFAULT)
@@ -74,6 +78,11 @@ if(RS_FFMPEG_DIR AND EXISTS "${RS_FFMPEG_DIR}/include/libavcodec/avcodec.h")
         foreach(dll avutil-60 swresample-6 avcodec-62 avformat-62)
             add_custom_command(TARGET reshadows POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RS_FFMPEG_DIR}/bin/${dll}.dll" $<TARGET_FILE_DIR:reshadows>)
+        endforeach()
+    elseif(UNIX AND NOT APPLE)
+        foreach(so libavutil.so.60 libswresample.so.6 libavcodec.so.62 libavformat.so.62)
+            add_custom_command(TARGET reshadows POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RS_FFMPEG_DIR}/lib/${so}" $<TARGET_FILE_DIR:reshadows>/${so})
         endforeach()
     endif()
 else()

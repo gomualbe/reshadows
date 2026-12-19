@@ -11,7 +11,8 @@ into ReShadows and its source is not part of this repository: it is loaded at
 run time with `SDL_LoadObject`, so the libraries can be replaced by any
 compatible build. Without them the game runs with silent music.
 
-The reference Windows build is BtbN's `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1`
+The reference builds are BtbN's `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1` and
+`ffmpeg-n8.1-latest-linux64-lgpl-shared-8.1`
 (https://github.com/BtbN/FFmpeg-Builds), built with LGPL-only options.
 FFmpeg source: https://ffmpeg.org/download.html. License: https://ffmpeg.org/legal.html.
 Builds distributed with ReShadows must ship this notice and FFmpeg's LICENSE.
