@@ -17,6 +17,7 @@
  * shader, so S is only ever applied to viewport/scissor/FBO sizes.
  * No GL headers: the entry points come from the host's loader. */
 
+#include <stddef.h>
 #include "psprecomp/render.h"
 #include "psprecomp/render_gl.h"
 #include "psprecomp/hle.h"
