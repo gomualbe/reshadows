@@ -13,6 +13,11 @@ static int q_head, q_n;
 static struct { int dir; Uint64 next; } rep;
 static struct { ui_nav nav; int src; Uint64 t; } last = { NAV_NONE, -1, 0 };
 static ui_dev dev = UI_DEV_PAD;
+/* Esc waits ESC_HOLD_MS: Steam's desktop layout sends it along with a pad button (Menu/≡, B), in either order,
+ * and then it must not open the launcher menu. */
+#define ESC_HOLD_MS 120
+static Uint64 esc_at, pad_btn_at;
+static int esc_pending;
 
 static int slot_of(SDL_JoystickID id) {
     for (int i = 1; i < SLOTS; i++) if (pad_ids[i] == id) return i;
@@ -76,7 +81,7 @@ static ui_nav action_of_button(int b) {
     case SDL_GAMEPAD_BUTTON_EAST: return NAV_BACK;
     case SDL_GAMEPAD_BUTTON_START: return NAV_START;
     case SDL_GAMEPAD_BUTTON_BACK: return NAV_SELECT;
-    case SDL_GAMEPAD_BUTTON_GUIDE: return NAV_MENU;
+    case SDL_GAMEPAD_BUTTON_GUIDE: case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return NAV_MENU;   /* R3: the PSP has none */
     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return NAV_TAB_PREV;
     case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return NAV_TAB_NEXT;
     default: return NAV_NONE;
@@ -87,7 +92,6 @@ static ui_nav action_of_key(SDL_Scancode s) {
     switch (s) {
     case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE: return NAV_OK;
     case SDL_SCANCODE_BACKSPACE: return NAV_BACK;
-    case SDL_SCANCODE_ESCAPE: return NAV_MENU;
     case SDL_SCANCODE_HOME: return NAV_START;
     case SDL_SCANCODE_DELETE: return NAV_SELECT;
     case SDL_SCANCODE_Q: case SDL_SCANCODE_PAGEUP: return NAV_TAB_PREV;
@@ -101,6 +105,7 @@ void ui_in_event(const SDL_Event *e, Uint64 now) {
     case SDL_EVENT_KEY_DOWN: {
         dev = UI_DEV_KEY;
         if (e->key.repeat) break;              /* we repeat on our own */
+        if (e->key.scancode == SDL_SCANCODE_ESCAPE) { esc_pending = 1; esc_at = now; break; }
         ui_nav d = dir_of_key(e->key.scancode);
         if (d) press_dir(d, 0, &btn_held[0], now);
         else { ui_nav a = action_of_key(e->key.scancode); if (a) emit(a, 0, now); }
@@ -115,6 +120,7 @@ void ui_in_event(const SDL_Event *e, Uint64 now) {
         const SDL_JoystickID id = e->gbutton.which;
         const int slot = slot_of(id);
         active_pad = id;                       /* any button press switches the active pad */
+        pad_btn_at = now;
         dev = UI_DEV_PAD;
         ui_nav d = dir_of_button(e->gbutton.button);
         if (d) press_dir(d, slot, &btn_held[slot], now);
@@ -155,6 +161,11 @@ void ui_in_event(const SDL_Event *e, Uint64 now) {
 }
 
 int ui_in_pop(ui_navev *out, Uint64 now) {
+    if (esc_pending && now - esc_at >= ESC_HOLD_MS) {
+        esc_pending = 0;
+        const Uint64 d = pad_btn_at > esc_at ? pad_btn_at - esc_at : esc_at - pad_btn_at;
+        if (!pad_btn_at || d > ESC_HOLD_MS) emit(NAV_MENU, 0, now);
+    }
     if (rep.dir) {
         if (!(held_mask() & (1u << rep.dir))) rep.dir = 0;
         else if (now >= rep.next) {
