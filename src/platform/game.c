@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include "game.h"
+#include "atrac_ffmpeg.h"
 #include "text.h"
 
 #include <psprecomp/cpu.h>
@@ -248,6 +249,7 @@ void rs_game_set_prompts(const char *const labels[5], const char *font_path) {
 int rs_game_start(const char *data) {
     if (SDL_GetAtomicInt(&g_running)) return 0;
     audio_open();
+    rs_atrac_ffmpeg_init(data);
     SDL_strlcpy(g_data, data, sizeof g_data);
     SDL_SetAtomicInt(&g_running, 1);
     SDL_PropertiesID props = SDL_CreateProperties();

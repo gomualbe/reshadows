@@ -17,3 +17,4 @@ __pycache__/
 mods/
 patch/
 .claude/settings.local.json
+third_party_bin/

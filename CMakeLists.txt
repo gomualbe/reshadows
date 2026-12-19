@@ -56,3 +56,26 @@ endif()
 target_link_libraries(reshadows PRIVATE rs_game psprecomp SDL3::SDL3-static)
 add_custom_command(TARGET reshadows POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:reshadows>/assets)
+
+# Optional ATRAC3plus music through FFmpeg (LGPL), loaded at run time, never linked.
+file(GLOB RS_FFMPEG_CANDIDATES "${CMAKE_SOURCE_DIR}/third_party_bin/ffmpeg/*/")
+set(RS_FFMPEG_DEFAULT "")
+if(RS_FFMPEG_CANDIDATES)
+    list(GET RS_FFMPEG_CANDIDATES 0 RS_FFMPEG_DEFAULT)
+endif()
+set(RS_FFMPEG_DIR "${RS_FFMPEG_DEFAULT}" CACHE PATH "FFmpeg shared build (include/, bin/) for music; optional")
+target_sources(reshadows PRIVATE src/platform/atrac_ffmpeg.c)
+if(RS_FFMPEG_DIR AND EXISTS "${RS_FFMPEG_DIR}/include/libavcodec/avcodec.h")
+    message(STATUS "ReShadows: ATRAC3plus music via FFmpeg from ${RS_FFMPEG_DIR}")
+    set_source_files_properties(src/platform/atrac_ffmpeg.c PROPERTIES
+        COMPILE_DEFINITIONS RS_HAVE_FFMPEG=1
+        INCLUDE_DIRECTORIES "${RS_FFMPEG_DIR}/include")
+    if(WIN32)
+        foreach(dll avutil-60 swresample-6 avcodec-62 avformat-62)
+            add_custom_command(TARGET reshadows POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RS_FFMPEG_DIR}/bin/${dll}.dll" $<TARGET_FILE_DIR:reshadows>)
+        endforeach()
+    endif()
+else()
+    message(STATUS "ReShadows: no FFmpeg found -- music will be silent")
+endif()
