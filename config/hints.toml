@@ -24,3 +24,14 @@ at = [0x08830D04]
 [[imm_var]]
 var = "psp_anim_hi"
 at = [0x08938A7C]
+
+# Optional widescreen (RS_ASPECT, GL renderer). The 480/272 aspect (0x3FE1E1E2)
+# is built by lui+ori at three sites: camera object (+0x3C8), graphics context
+# (+0x100624) and the perspective call. They read runtime globals instead.
+[[imm_var]]
+var = "psp_aspect_hi"
+at = [0x0881BDC0, 0x08830D68, 0x0893F6C0]
+
+[[imm_var]]
+var = "psp_aspect_lo"
+at = [0x0881BDC8, 0x08830D70, 0x0893F6C4]

@@ -27,6 +27,65 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* ---- widescreen helpers (written by the local Qwen, reviewed) --------------- */
+#include <math.h>
+enum { WS_3D, WS_CENTER, WS_STRETCH, WS_PLAIN };   /* WS_PLAIN: centred, no edge bleed (textured 2D) */
+
+/* Parse an aspect-ratio string ("16:9", "21:9", "1.78", "orig"); clamped to [480/272, 2.35]. */
+static float ws_aspect_parse(const char *s) {
+    const float def = 480.0f / 272.0f;
+    if (!s || !*s) return def;
+    if ((s[0] | 32) == 'o' && (s[1] | 32) == 'r' && (s[2] | 32) == 'i' && (s[3] | 32) == 'g') return def;
+    float ratio;
+    const char *colon = strchr(s, ':');
+    if (colon) {
+        char *endw, *endh;
+        const float w = strtof(s, &endw), h = strtof(colon + 1, &endh);
+        if (endw != colon || endh == colon + 1 || h <= 0.0f || w <= 0.0f) return def;
+        ratio = w / h;
+    } else {
+        char *end;
+        ratio = strtof(s, &end);
+        if (end == s || *end != '\0' || ratio <= 0.0f) return def;
+    }
+    return ratio < def ? def : (ratio > 2.35f ? 2.35f : ratio);   /* 272*4*2.35 <= 2560: the app frame buffer */
+}
+
+/* The float's bits as the lui / ori halves the game builds it from. */
+static void ws_aspect_bits(float a, uint32_t *hi, uint32_t *lo) {
+    uint32_t bits;
+    memcpy(&bits, &a, sizeof bits);
+    *hi = bits & 0xFFFF0000u;
+    *lo = bits & 0xFFFFu;
+}
+
+/* 3D (and clears): scale with the picture. 2D through-mode: centred 1:1, unless the primitive spans the
+ * whole 480 width (fades, tints, letterbox bars), which stretches. */
+static int ws_prim_mode(int through, int clear, const psp_vertex *v, int n) {
+    if (clear != 0 || through == 0) return WS_3D;
+    int min_x = v[0].x, max_x = v[0].x;
+    for (int i = 1; i < n; i++) {
+        if (v[i].x < min_x) min_x = v[i].x;
+        if (v[i].x > max_x) max_x = v[i].x;
+    }
+    return (min_x <= 0 && max_x >= 480) ? WS_STRETCH : WS_CENTER;
+}
+
+/* x in original guest pixels -> x in the widened frame (same units), Wu = visible width in those units. */
+static float ws_map_x(int mode, float x, float Wu) {
+    if (mode == WS_3D || mode == WS_STRETCH) return x * Wu / 480.0f;
+    /* centred, but a primitive bleeding off the left/right edge (masks, bars) is carried on to the screen edge */
+    if (mode == WS_PLAIN) return x + (Wu - 480.0f) * 0.5f;
+    if (x <= 0.0f) return x;
+    if (x >= 480.0f) return x + (Wu - 480.0f);
+    return x + (Wu - 480.0f) * 0.5f;
+}
+
+extern uint32_t psp_aspect_hi, psp_aspect_lo;
+static float g_wu = 480.0f;           /* visible width in guest-pixel units (480 = original) */
+static int   g_wpx = 480;             /* visible width in pixels = psp_gl_width() */
+static int   g_fwpx = 512;            /* FBO width in pixels: visible width + the 32 guest columns the PSP's 512-wide buffers carry */
+
 #if defined(PSPRECOMP_REAL_THREADS) && PSPRECOMP_REAL_THREADS
 #include "hle/host_thread.h"
 #define QL() host_mutex_lock(&g_qm)
@@ -531,7 +590,8 @@ static void gl_draw_(int prim, const psp_vertex *v, int count, const psp_draw_st
     if (!st->clear && st->tex_enable && st->tex_w > 0 && st->tex_h > 0 && st->tex_bw > 0 && st->tex_fmt <= PSP_TPSM_DXT5) {
         if (!st->tex_host && fbo_known(st->tex_addr)) {         /* render-to-texture: sample the FBO itself */
             if (st->tex_addr == g_target) return;               /* feedback loop: undefined on a GPU */
-            s.fbo_tex = st->tex_addr; s.ten = 1; dw = 512.0f; dh = 272.0f;
+            s.fbo_tex = st->tex_addr; s.ten = 1; dh = 272.0f;
+            dw = ((float)g_fwpx / (float)g_scale) * 480.0f / g_wu;   /* FBO holds the widened picture: 480 guest texels span the visible width */
         } else {
             s.tex = tex_get(st);
             if (s.tex) { s.ten = 1; dw = (float)st->tex_w; dh = (float)st->tex_h; }
@@ -547,11 +607,26 @@ static void gl_draw_(int prim, const psp_vertex *v, int count, const psp_draw_st
     s.atest = (uint8_t)(st->atest != 0); s.afunc = (uint8_t)st->atest_func; s.aref = (uint8_t)st->atest_ref;
     s.amask = (uint8_t)st->atest_mask;
     s.ztest = (uint8_t)(st->ztest != 0); s.zfunc = (uint8_t)st->zfunc; s.zwrite = (uint8_t)(st->zwrite != 0);
-    s.sc[0] = (int16_t)st->sc_x0; s.sc[1] = (int16_t)st->sc_y0; s.sc[2] = (int16_t)st->sc_x1; s.sc[3] = (int16_t)st->sc_y1;
+    /* widescreen: how this draw's x maps into the frame (per primitive below); the scissor follows the draw's
+     * widest mode. s.sc is in FBO pixels from here on. */
+    int dmode = (st->through && !st->clear) ? WS_CENTER : WS_3D;
+    if (dmode == WS_CENTER) {
+        for (int i = 0; dmode == WS_CENTER && i + 1 < count && prim == PSP_PRIM_SPRITES; i += 2)
+            if (ws_prim_mode(1, 0, &v[i], 2) == WS_STRETCH) dmode = WS_STRETCH;
+        /* triangles (rings, vignettes, meshes) are classified as a whole: one triangle of a ring spans little */
+        if (prim != PSP_PRIM_SPRITES && count > 0 && ws_prim_mode(1, 0, v, count) == WS_STRETCH) dmode = WS_STRETCH;
+    }
+    {
+        const int xa = st->sc_x0 < 0 ? 0 : st->sc_x0, ya = st->sc_y0 < 0 ? 0 : st->sc_y0;
+        const int xb = st->sc_x1 > 511 ? 511 : st->sc_x1, yb = st->sc_y1 > 271 ? 271 : st->sc_y1;
+        s.sc[0] = (int16_t)floorf(ws_map_x(dmode, (float)xa, g_wu) * (float)g_scale + 0.001f);
+        s.sc[2] = (int16_t)(ceilf(ws_map_x(dmode, (float)(xb + 1), g_wu) * (float)g_scale - 0.001f) - 1.0f);
+        s.sc[1] = (int16_t)(ya * g_scale); s.sc[3] = (int16_t)((yb + 1) * g_scale - 1);
+    }
 
     const float iu = 1.0f / dw, iv = 1.0f / dh;
 #define MKV(o, p) do { const psp_vertex *pv_ = (p); const float q_ = pv_->w > 0.0f ? 1.0f / pv_->w : 1.0f; \
-        (o).x = (float)pv_->x; (o).y = (float)pv_->y; (o).z = zclamp(pv_->z); \
+        (o).x = ws_map_x(pm_, (float)pv_->x, g_wu); (o).y = (float)pv_->y; (o).z = zclamp(pv_->z); \
         (o).u = pv_->u * iu * q_; (o).v = pv_->v * iv * q_; (o).q = q_; (o).col = pv_->rgba; } while (0)
 
     /* worst case 6 vertices per sprite pair, 3 per triangle */
@@ -560,10 +635,13 @@ static void gl_draw_(int prim, const psp_vertex *v, int count, const psp_draw_st
     gl_vert *tmp = (gl_vert *)malloc(maxv * sizeof(gl_vert));
     if (!tmp) return;
     size_t n = 0;
+    int pm_ = WS_3D;
     if (prim == PSP_PRIM_SPRITES) {
         for (int i = 0; i + 1 < count; i += 2) {
             const psp_vertex *a = &v[i], *b = &v[i + 1];
             if (a->x == b->x || a->y == b->y) continue;
+            pm_ = ws_prim_mode(st->through, st->clear, a, 2);
+            if (pm_ == WS_CENTER && st->tex_enable) pm_ = WS_PLAIN;   /* only untextured masks/bars bleed to the edges */
             psp_vertex c0 = *b, c1 = *b, c2 = *a, c3 = *a;
             c0.x = a->x; c0.y = a->y; c0.u = a->u; c0.v = a->v;      /* top-left */
             c1.x = b->x; c1.y = a->y; c1.u = b->u; c1.v = a->v;      /* top-right */
@@ -582,6 +660,7 @@ static void gl_draw_(int prim, const psp_vertex *v, int count, const psp_draw_st
             else if (prim == PSP_PRIM_TRIANGLE_STRIP) { a = &v[i]; b = &v[i + 1]; c = &v[i + 2]; }
             else { a = &v[0]; b = &v[i + 1]; c = &v[i + 2]; if (i + 2 >= count) break; }
             if (a->behind || b->behind || c->behind) continue;
+            pm_ = (dmode == WS_CENTER && st->tex_enable) ? WS_PLAIN : dmode;
             MKV(tmp[n], a); MKV(tmp[n + 1], b); MKV(tmp[n + 2], c);
             n += 3;
         }
@@ -644,7 +723,7 @@ static int      g_gl_ready, g_gl_failed;
 static gl_fbo  *g_cur;
 static GLuint   g_bound_fbo = (GLuint)-1;
 
-#define FW (512 * g_scale)
+#define FW g_fwpx
 #define FH (272 * g_scale)
 
 static gl_fbo *fbo_get(uint32_t addr) {
@@ -720,11 +799,11 @@ static int gl_setup(void) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_utex, 0);
     glGenTextures(1, &g_wtex); glGenFramebuffers(1, &g_wfbo);   /* window-size (480S x 272S) present target */
     glBindTexture(GL_TEXTURE_2D, g_wtex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 480 * g_scale, 272 * g_scale, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, g_wpx, 272 * g_scale, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glBindFramebuffer(GL_FRAMEBUFFER, g_wfbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_wtex, 0);
     glGenBuffers(2, g_pbo);                                     /* async readback of the presented frame */
-    for (int i = 0; i < 2; i++) { glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pbo[i]); glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)480 * 272 * 4 * g_scale * g_scale, NULL, GL_STREAM_READ); }
+    for (int i = 0; i < 2; i++) { glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pbo[i]); glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)g_wpx * 272 * 4 * g_scale, NULL, GL_STREAM_READ); }
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     glGenTextures(1, &g_dtex);                                  /* destination copy for shader blending */
     glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_dtex);
@@ -744,6 +823,7 @@ int psp_gl_attach(void *(*getproc)(const char *), int scale) {
 #undef X
     if (missing) return -1;
     g_scale = scale < 1 ? 1 : (scale > 8 ? 8 : scale);
+    g_wpx = 480 * g_scale; g_fwpx = 512 * g_scale; g_wu = 480.0f;
 #if HAVE_THREADS
     host_mutex_init(&g_qm); host_cond_init(&g_qspace);
 #endif
@@ -775,7 +855,7 @@ static void exec_draw(const gl_cmd *c, const gl_state *s) {
     if (!g_cur) return;
     bind_fbo(g_cur->fbo);
     glViewport(0, 0, FW, FH);
-    glUniform2f(u_inv, 1.0f / 512.0f, 1.0f / 272.0f);
+    glUniform2f(u_inv, (float)g_scale / (float)g_fwpx, 1.0f / 272.0f);
 
     /* texture */
     GLuint tex = 0; int ten = 0;
@@ -792,12 +872,12 @@ static void exec_draw(const gl_cmd *c, const gl_state *s) {
     glUniform1i(u_gour, s->gouraud); glUniform1i(u_clear, s->clear);
     glUniform3f(u_env, (float)(s->env & 255) / 255.0f, (float)((s->env >> 8) & 255) / 255.0f, (float)((s->env >> 16) & 255) / 255.0f);
 
-    /* scissor (guest pixels, inclusive) */
+    /* scissor (FBO pixels, inclusive; the producer has applied the widescreen mapping and S) */
     int x0 = s->sc[0] < 0 ? 0 : s->sc[0], y0 = s->sc[1] < 0 ? 0 : s->sc[1];
-    int x1 = s->sc[2] > 511 ? 511 : s->sc[2], y1 = s->sc[3] > 271 ? 271 : s->sc[3];
+    int x1 = s->sc[2] > FW - 1 ? FW - 1 : s->sc[2], y1 = s->sc[3] > FH - 1 ? FH - 1 : s->sc[3];
     if (x1 < x0 || y1 < y0) return;
     glEnable(GL_SCISSOR_TEST);
-    glScissor(x0 * g_scale, y0 * g_scale, (x1 - x0 + 1) * g_scale, (y1 - y0 + 1) * g_scale);
+    glScissor(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
 
     int amode = 0, sfix_on = 0, sb = 0;
     if (s->clear) {
@@ -814,7 +894,7 @@ static void exec_draw(const gl_cmd *c, const gl_state *s) {
              * blends against a copy of the destination (taken inside the scissor box). */
             glDisable(GL_BLEND);
             glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_dtex);
-            glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0 * g_scale, y0 * g_scale, x0 * g_scale, y0 * g_scale, (x1 - x0 + 1) * g_scale, (y1 - y0 + 1) * g_scale);
+            glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
             glActiveTexture(GL_TEXTURE0);
             sb = 1;
             glUniform1i(u_bsrc, s->bsrc); glUniform1i(u_bdst, s->bdst); glUniform1i(u_bop, s->bop);
@@ -859,9 +939,9 @@ static void present_aux_run(present_aux *x, uint32_t addr) {
     static uint32_t px[480 * 272], prev[480 * 272];
     static int n, saved, have_prev, last_saved = -1000;
     if (present_read(addr, px) != 0) return;
-    if (x->path[0] && g_scale > 1) {                 /* a shot is taken at the internal resolution */
+    if (x->path[0] && (g_scale > 1 || g_wpx != 480)) {                 /* a shot is taken at the internal resolution */
         gl_fbo *f = fbo_get(addr);
-        const int W = 480 * g_scale, H = 272 * g_scale;
+        const int W = g_wpx, H = 272 * g_scale;
         uint32_t *big = f ? (uint32_t *)malloc((size_t)W * H * 4) : NULL;
         if (big) {
             glDisable(GL_SCISSOR_TEST);
@@ -940,7 +1020,9 @@ static void exec(gl_queue *q) {
                 glDisable(GL_SCISSOR_TEST);
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, g_ufbo);
                 glBindFramebuffer(GL_DRAW_FRAMEBUFFER, f->fbo); g_bound_fbo = (GLuint)-1;
-                glBlitFramebuffer(0, 0, (GLint)c->b, (GLint)c->c, 0, 0, (GLint)c->b * g_scale, (GLint)c->c * g_scale, GL_COLOR_BUFFER_BIT, g_scale > 1 ? GL_LINEAR : GL_NEAREST);   /* movies etc.: smooth when upscaled */
+                const GLint ox = g_wpx > 480 * g_scale ? (g_wpx - (GLint)c->b * g_scale) / 2 : 0;   /* widescreen: movie frames stay 4:3-ish, centred */
+                if (ox > 0) { glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
+                glBlitFramebuffer(0, 0, (GLint)c->b, (GLint)c->c, ox, 0, ox + (GLint)c->b * g_scale, (GLint)c->c * g_scale, GL_COLOR_BUFFER_BIT, g_scale > 1 ? GL_LINEAR : GL_NEAREST);   /* movies etc.: smooth when upscaled */
             }
             free(c->p);
             break;
@@ -950,8 +1032,21 @@ static void exec(gl_queue *q) {
     q->ncmd = 0; q->nvert = 0; q->bytes = 0;
 }
 
+/* A frame the CPU wrote (VRAM): S-times nearest, centred in the widescreen frame with black sides. */
+static int cpu_frame(uint32_t *out) {
+    static uint32_t tmp[480 * 272];
+    if (psp_display_read(tmp) != 0) return -1;
+    const int W = g_wpx, H = 272 * g_scale, ox = (W - 480 * g_scale) / 2;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            const int sx = x - ox;
+            out[y * W + x] = (sx < 0 || sx >= 480 * g_scale) ? 0xFF000000u : tmp[(y / g_scale) * 480 + sx / g_scale];
+        }
+    return 0;
+}
+
 int psp_gl_frame(uint32_t *out) {
-    if (!g_attached || g_gl_failed) { if (!g_attached || g_scale == 1) return psp_display_read(out); static uint32_t t[480 * 272]; if (psp_display_read(t) != 0) return -1; for (int y = 0; y < 272 * g_scale; y++) for (int x = 0; x < 480 * g_scale; x++) out[y * 480 * g_scale + x] = t[(y / g_scale) * 480 + x / g_scale]; return 0; }
+    if (!g_attached || g_gl_failed) { if (!g_attached || (g_scale == 1 && g_wpx == 480)) return psp_display_read(out); return cpu_frame(out); }
     if (!g_gl_ready) {
         if (gl_setup() != 0) { g_gl_failed = 1; return -1; }
         g_gl_ready = 1;
@@ -970,14 +1065,9 @@ int psp_gl_frame(uint32_t *out) {
     g_cons_us += NOWUS() - te;
 
     if (!g_shown) return -1;
-    const int W = 480 * g_scale, H = 272 * g_scale;
+    const int W = g_wpx, H = 272 * g_scale;
     gl_fbo *f = fbo_get(g_shown);
-    if (!f) {                                         /* shown memory the GPU never drew: the CPU wrote it */
-        static uint32_t tmp[480 * 272];
-        if (psp_display_read(tmp) != 0) return -1;
-        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) out[y * W + x] = tmp[(y / g_scale) * 480 + x / g_scale];
-        return 0;
-    }
+    if (!f) return cpu_frame(out);                    /* shown memory the GPU never drew: the CPU wrote it */
     glDisable(GL_SCISSOR_TEST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, f->fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_wfbo);
@@ -1000,6 +1090,22 @@ int psp_gl_frame(uint32_t *out) {
 }
 
 int psp_gl_scale(void) { return g_scale; }
+int psp_gl_width(void) { return g_wpx; }
+
+/* RS_ASPECT / the "Formato" setting: "16:9", "16:10", "21:9", ... ("" = original). Call after psp_gl_attach and
+ * before the game runs: it also tells the game (psp_aspect_hi/lo, read by the imm_var hints) so its projection
+ * and culling use the wider aspect. The original aspect leaves everything byte-identical. */
+void psp_gl_set_aspect(const char *spec) {
+    const float orig = 480.0f / 272.0f, a = ws_aspect_parse(spec);
+    if (a <= orig + 1e-4f) { g_wpx = 480 * g_scale; g_wu = 480.0f; }
+    else {
+        g_wpx = (int)floorf(272.0f * (float)g_scale * a + 0.5f);
+        g_wu = (float)g_wpx / (float)g_scale;
+        ws_aspect_bits(a, &psp_aspect_hi, &psp_aspect_lo);
+    }
+    g_fwpx = g_wpx + 32 * g_scale;
+    fprintf(stderr, "gl: aspect %.4f, frame %dx%d\n", a > orig + 1e-4f ? a : orig, g_wpx, 272 * g_scale);
+}
 
 static int present_read(uint32_t addr, uint32_t *out) {
     gl_fbo *f = fbo_get(addr);
@@ -1007,7 +1113,7 @@ static int present_read(uint32_t addr, uint32_t *out) {
     glDisable(GL_SCISSOR_TEST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, f->fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_pfbo);
-    glBlitFramebuffer(0, 0, 480 * g_scale, 272 * g_scale, 0, 0, 480, 272, GL_COLOR_BUFFER_BIT, g_scale > 1 ? GL_LINEAR : GL_NEAREST);
+    glBlitFramebuffer(0, 0, g_wpx, 272 * g_scale, 0, 0, 480, 272, GL_COLOR_BUFFER_BIT, g_scale > 1 ? GL_LINEAR : GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, g_pfbo); g_bound_fbo = g_pfbo;
     glReadPixels(0, 0, 480, 272, GL_RGBA, GL_UNSIGNED_BYTE, out);
     for (int i = 0; i < 480 * 272; i++) out[i] |= 0xFF000000u;

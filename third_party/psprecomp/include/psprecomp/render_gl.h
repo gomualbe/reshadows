@@ -30,5 +30,9 @@ void psp_gl_shot(const char *path);
 
 /* Internal scale S (>= 1) chosen at attach time; the size of psp_gl_frame's output is 480S x 272S. */
 int psp_gl_scale(void);
+/* Frame width in pixels (480*S unless a widescreen aspect is set; height is always 272*S). */
+int psp_gl_width(void);
+/* Widescreen: aspect spec like "16:9", "16:10", "21:9" ("" = original). After psp_gl_attach, before the game runs. */
+void psp_gl_set_aspect(const char *spec);
 
 #endif

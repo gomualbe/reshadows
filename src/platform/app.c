@@ -136,11 +136,12 @@ static const char *const V_SMOOTH[] = {"Nitido", "Morbido"};
 static const char *const V_TEXF[] = {"Come l'originale", "Sempre morbido", "Sempre nitido"};
 static const char *const V_REND[] = {"Software", "GPU (OpenGL)"};
 static const char *const V_RES[] = {"1x (480x272)", "2x (960x544)", "3x (1440x816)", "4x (1920x1088)"};
+static const char *const V_ASP[] = {"Originale (480:272)", "16:9", "16:10", "21:9"};
 static const char *const V_LANG[] = {"English", "Français", "Deutsch", "Español", "Italiano"};
 static const int LANG_ID[] = {1, 2, 4, 3, 5};   /* PSP_SYSTEMPARAM language ids */
 static const char *const V_VOL[] = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"};
 
-static struct { int fullscreen, smooth, texf, lang, volume, gpu, res; } S = {1, 1, 0, 4, 10, 0, 0};
+static struct { int fullscreen, smooth, texf, lang, volume, gpu, res, aspect; } S = {1, 1, 0, 4, 10, 0, 0, 0};
 
 typedef struct { const char *key, *name, *help; const char *const *vals; int n; int *v; int page; } setting;
 static const setting SETTINGS[] = {
@@ -149,6 +150,7 @@ static const setting SETTINGS[] = {
     {"texfilter", "Filtro texture", "Morbido sempre, nitido sempre, o come il gioco.", V_TEXF, 3, &S.texf, 0},
     {"renderer", "Rendering", "Software o scheda grafica. Vale dal prossimo avvio del gioco.", V_REND, 2, &S.gpu, 0},
     {"resolution", "Risoluzione interna", "Solo con la scheda grafica. Vale dal prossimo avvio del gioco.", V_RES, 4, &S.res, 0},
+    {"aspect", "Formato", "Schermo largo (solo con la scheda grafica): l'immagine 3D si allarga, i menu restano centrati. Vale dal prossimo avvio del gioco.", V_ASP, 4, &S.aspect, 0},
     {"language", "Lingua del gioco", "Testi e voci del gioco. Vale dal prossimo avvio.", V_LANG, 5, &S.lang, 1},
     {"volume", "Volume", "Volume generale del gioco.", V_VOL, 11, &S.volume, 1},
 };
@@ -192,7 +194,7 @@ static void settings_apply(void) {
     psp_ge_set_texture_filter(S.texf);
     psp_utility_set_language(LANG_ID[S.lang]);
     rs_game_set_volume((float)S.volume / 10.0f);
-    rs_game_set_renderer(S.gpu, S.res + 1);
+    rs_game_set_renderer(S.gpu, S.res + 1, S.aspect);
 }
 
 static void settings_save(void) {
@@ -364,22 +366,24 @@ static void draw_controls(int w, int h) {
 }
 
 static void draw_game(int w, int h) {
-    static uint32_t px[PSP_W * PSP_H * 16];       /* up to 4x internal scale */
+    static uint32_t px[2560 * PSP_H * 4];       /* up to 4x internal scale, up to 21:9 (~2540 px wide) */
     const int gs = rs_game_scale() > 4 ? 4 : rs_game_scale();
-    static int frame_gs;
-    if (A.frame && frame_gs != gs) { SDL_DestroyTexture(A.frame); A.frame = NULL; }
+    const int gw = rs_game_width() > 2560 ? 2560 : rs_game_width();   /* frame width: 480*S, wider with a widescreen format */
+    static int frame_gs, frame_gw;
+    if (A.frame && (frame_gs != gs || frame_gw != gw)) { SDL_DestroyTexture(A.frame); A.frame = NULL; }
     if (!A.frame) {
-        frame_gs = gs;
-        A.frame = SDL_CreateTexture(A.r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, PSP_W * gs, PSP_H * gs);
+        frame_gs = gs; frame_gw = gw;
+        A.frame = SDL_CreateTexture(A.r, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, gw, PSP_H * gs);
         SDL_SetTextureScaleMode(A.frame, S.smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         /* The PSP's display ignores the framebuffer's alpha (it is stencil). */
         SDL_SetTextureBlendMode(A.frame, SDL_BLENDMODE_NONE);
     }
     fill(0, 0, (float)w, (float)h, (SDL_Color){0, 0, 0, 255});
     if (rs_game_frame(px) == 0) {
-        SDL_UpdateTexture(A.frame, NULL, px, PSP_W * gs * 4);
-        float s = fminf((float)w / PSP_W, (float)h / PSP_H);
-        SDL_FRect dst = {(w - PSP_W * s) / 2, (h - PSP_H * s) / 2, PSP_W * s, PSP_H * s};
+        SDL_UpdateTexture(A.frame, NULL, px, gw * 4);
+        const float fw = (float)gw / (float)gs;                      /* frame width in PSP-pixel units */
+        float s = fminf((float)w / fw, (float)h / PSP_H);
+        SDL_FRect dst = {(w - fw * s) / 2, (h - PSP_H * s) / 2, fw * s, PSP_H * s};
         SDL_RenderTexture(A.r, A.frame, NULL, &dst);
     } else {
         float u = h / 1080.0f;

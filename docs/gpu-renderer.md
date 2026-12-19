@@ -60,3 +60,19 @@ Stencil, colour test, logic ops, dithering, colour mask state (none of these are
 does not do them either), lines/points, SFIX+alpha-doubling combos with fixed-function blend, depth-buffer reads, texture/FBO
 aliasing at non-matching offsets, CPU writes into a shown framebuffer other than the movie CSC, mipmaps.
 Open visual difference: the "sense" view (ring overlay) is ~7/255 off the software result in G/B (cause not found).
+
+## Widescreen (`RS_ASPECT=16:9|16:10|21:9`, or Settings: "Formato")
+GL renderer only; the software renderer ignores it. Default = original 480:272, byte-identical behaviour.
+- **Game side**: the 480/272 aspect (0x3FE1E1E2) is built by lui/ori at three sites - camera object (+0x3C8, 0x0881BDC0),
+  graphics context (+0x100624, 0x08830D68) and the perspective call (0x0893F6C0, fov 0x3F05F92D near 10 far 1e6). They read
+  `psp_aspect_hi/lo` (display.c) through `[[imm_var]]` hints, set by `psp_gl_set_aspect()`; the game then projects and culls
+  with the wider aspect.
+- **Frame**: W = round(272 S aspect); the FBOs are W + 32 S wide (the PSP's 512-wide buffers carry 32 spare columns).
+  Vertex x is mapped on the CPU (producer) per primitive: 3D and clears x*W/480 (the projection already widened the
+  FOV, so round things stay round); through-mode 2D (HUD, menus, text) 1:1 centred (pillarboxed); through-mode primitives
+  spanning the whole 480 width (fades, tints, letterbox bars; triangle meshes are judged as a whole draw) stretch to W.
+  The scissor is mapped the same way (draw's widest mode) and stored in FBO pixels. FBO textures are sampled as
+  "480 guest texels = visible width". Movie frames (`vram_write`) are blitted 1:1, centred, black sides.
+- API: `psp_gl_set_aspect("16:9")` after attach, `psp_gl_width()`; app: `rs_game_width()`.
+- Known: the title/menu background art is centred (not stretched), so on very wide formats its edges show next to
+  stretched overlays; a mesh drawn through-mode that does not reach x=0..480 is centred.

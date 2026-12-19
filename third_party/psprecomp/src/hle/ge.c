@@ -745,6 +745,7 @@ static void draw_prim(uint32_t type, uint32_t count) {
                     (double)v[k].z, v[k].rgba, v[k].u, v[k].v, psp_tex_fetch(&g_ds, (int)v[k].u, (int)v[k].v));
     }
     if (n) {
+        g_ds.through = (int)VT_THROUGH(g_ge.vtype);
         const psp_draw_state *ds = &g_ds;
         psp_draw_state repl;
         if ((g_tex_override || dump_dir()) && g_ds.tex_enable && g_ds.tex_w > 0 && g_ds.tex_h > 0 &&

@@ -51,6 +51,9 @@ void psp_display_reset(void) {
 uint32_t psp_dt_hi = 0x3D080000u;
 uint32_t psp_min_vblank = 2;
 uint32_t psp_anim_hi = 0x3F800000u;   /* 1.0f: animation time step per frame */
+/* Widescreen (RS_ASPECT, GL renderer; psp_gl_set_aspect): the 480/272 aspect (0x3FE1E1E2) the game builds with
+ * lui/ori at three sites (camera object, graphics context, perspective call). Defaults = original. */
+uint32_t psp_aspect_hi = 0x3FE10000u, psp_aspect_lo = 0xE1E2u;
 
 /* Test aid: RS_SHOT_GUEST=N saves the shown frame every N guest frames (calls to
  * sceDisplaySetFrameBuf) as <RS_SHOT_PREFIX>_NNNN.ppm, so two renderers can be

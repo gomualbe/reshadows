@@ -50,6 +50,7 @@ enum {
  * become. Filled by the interpreter from the state commands; read by the
  * backend. Field comments name the command each comes from. */
 typedef struct {
+    int      through;        /* VTYPE bit 23: 2D screen-space vertices (HUD, menus, fades) */
     int      clear;          /* CLEAR bit 0: write vertex colour, nothing else */
     int      clear_color;    /* CLEAR bit 8: ...to RGB */
     int      clear_alpha;    /* CLEAR bit 9: ...to alpha (stencil) */
