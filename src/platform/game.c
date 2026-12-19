@@ -279,11 +279,13 @@ void rs_game_debug_dump(void) {
 int rs_game_running(void) { return SDL_GetAtomicInt(&g_running); }
 /* RS_RENDERER=gl: the GE draws on the GPU. The context lives in a hidden window on this (the main)
  * thread; the GE thread only records, psp_gl_frame() below executes it. RS_GL_SCALE=n renders at n x. */
-static int g_gl;
+static int g_gl, g_pref_gpu, g_pref_scale = 1;
+/* The settings screen's choice; RS_RENDERER / RS_GL_SCALE (test aids) win when set. Read at game start. */
+void rs_game_set_renderer(int gpu, int scale) { g_pref_gpu = gpu; g_pref_scale = scale < 1 ? 1 : scale; }
 static void *gl_proc(const char *n) { return (void *)SDL_GL_GetProcAddress(n); }
 static void gl_setup(void) {
     const char *r = getenv("RS_RENDERER");
-    if (!r || SDL_strcmp(r, "gl") != 0) return;
+    if (r ? SDL_strcmp(r, "gl") != 0 : !g_pref_gpu) return;
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -294,11 +296,12 @@ static void gl_setup(void) {
     SDL_GLContext c = w ? SDL_GL_CreateContext(w) : NULL;
     if (!c || !SDL_GL_MakeCurrent(w, c)) { fprintf(stderr, "gl: no context (%s), staying on software\n", SDL_GetError()); return; }
     const char *sc = getenv("RS_GL_SCALE");
-    if (psp_gl_attach(gl_proc, sc ? SDL_atoi(sc) : 1) != 0) { fprintf(stderr, "gl: missing functions, staying on software\n"); return; }
+    if (psp_gl_attach(gl_proc, sc ? SDL_atoi(sc) : g_pref_scale) != 0) { fprintf(stderr, "gl: missing functions, staying on software\n"); return; }
     psp_render_select("gl");
     g_gl = 1;
 }
 
+int rs_game_scale(void) { return g_gl ? psp_gl_scale() : 1; }
 int rs_game_frame(uint32_t *px) {
     if (!rs_game_running()) return -1;
     return g_gl ? psp_gl_frame(px) : psp_display_read(px);
@@ -348,8 +351,11 @@ void rs_game_input(uint32_t b, uint8_t ax, uint8_t ay) {
     static unsigned n, frame;
     if (auto_on < 0) auto_on = getenv("RS_AUTOPRESS") != NULL;
     if (g_script_n < 0) script_load();
+    /* RS_SHOT_GUEST: script time is guest frames (x2: scripts are written in 60 Hz host frames),
+     * so two renderers see the same input on the same game frame. */
+    const unsigned now = psp_display_shot_every() ? psp_display_guest_frames() * 2u : frame;
     for (int i = 0; i < g_script_n; i++)
-        if (frame >= g_script[i].at && frame < g_script[i].at + g_script[i].len) b |= g_script[i].mask;
+        if (now >= g_script[i].at && now < g_script[i].at + g_script[i].len) b |= g_script[i].mask;
     frame++;
     if (auto_on) {
         unsigned k = n++ % 120u;

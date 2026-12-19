@@ -53,7 +53,7 @@ typedef unsigned char GLboolean;
 typedef float GLfloat;
 typedef double GLdouble;
 typedef char GLchar;
-typedef ptrdiff_t GLsizeiptr;
+typedef ptrdiff_t GLsizeiptr, GLintptr;
 
 #define GL_FALSE 0
 #define GL_TRUE 1
@@ -66,6 +66,7 @@ typedef ptrdiff_t GLsizeiptr;
 #define GL_DEPTH_COMPONENT32F 0x8CAC
 #define GL_TEXTURE_2D 0x0DE1
 #define GL_TEXTURE0 0x84C0
+#define GL_TEXTURE1 0x84C1
 #define GL_TEXTURE_MIN_FILTER 0x2801
 #define GL_TEXTURE_MAG_FILTER 0x2800
 #define GL_TEXTURE_WRAP_S 0x2802
@@ -84,6 +85,9 @@ typedef ptrdiff_t GLsizeiptr;
 #define GL_DEPTH_BUFFER_BIT 0x0100
 #define GL_ARRAY_BUFFER 0x8892
 #define GL_STREAM_DRAW 0x88E0
+#define GL_STREAM_READ 0x88E1
+#define GL_PIXEL_PACK_BUFFER 0x88EB
+#define GL_MAP_READ_BIT 1
 #define GL_VERTEX_SHADER 0x8B31
 #define GL_FRAGMENT_SHADER 0x8B30
 #define GL_COMPILE_STATUS 0x8B81
@@ -121,6 +125,7 @@ typedef ptrdiff_t GLsizeiptr;
     X(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) \
     X(void, glTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *)) \
     X(void, glTexParameteri, (GLenum, GLenum, GLint)) \
+    X(void, glCopyTexSubImage2D, (GLenum, GLint, GLint, GLint, GLint, GLint, GLsizei, GLsizei)) \
     X(void, glPixelStorei, (GLenum, GLint)) \
     X(void, glGenSamplers, (GLsizei, GLuint *)) \
     X(void, glSamplerParameteri, (GLuint, GLenum, GLint)) \
@@ -152,6 +157,8 @@ typedef ptrdiff_t GLsizeiptr;
     X(void, glBindVertexArray, (GLuint)) \
     X(void, glGenBuffers, (GLsizei, GLuint *)) \
     X(void, glBindBuffer, (GLenum, GLuint)) \
+    X(void *, glMapBufferRange, (GLenum, GLintptr, GLsizeiptr, GLbitfield)) \
+    X(GLboolean, glUnmapBuffer, (GLenum)) \
     X(void, glBufferData, (GLenum, GLsizeiptr, const void *, GLenum)) \
     X(void, glEnableVertexAttribArray, (GLuint)) \
     X(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) \
@@ -200,6 +207,18 @@ static const char *const FS =
     "uniform ivec4 u_atest;\n"                    /* enable, func, ref, mask */
     "uniform vec3 u_env;\n"
     "uniform vec4 u_sfix;\n"                     /* rgb * factor when the source factor is SFIX; w = 0 when unused */
+    "uniform int u_sb, u_bsrc, u_bdst, u_bop;\n"  /* shader blend: needs the destination, read from a copy */
+    "uniform sampler2D u_dst;\n"
+    "uniform vec3 u_sfixc, u_dfixc;\n"
+    "vec3 bfac(int code, bool is_src, vec4 s, vec4 d, vec3 fix){\n"
+    "  vec3 o = is_src ? d.rgb : s.rgb;\n"
+    "  if (code==0) return o; if (code==1) return 1.0-o;\n"
+    "  if (code==2) return vec3(s.a); if (code==3) return vec3(1.0-s.a);\n"
+    "  if (code==4) return vec3(d.a); if (code==5) return vec3(1.0-d.a);\n"
+    "  if (code==6) return vec3(min(2.0*s.a,1.0)); if (code==7) return vec3(max(1.0-2.0*s.a,0.0));\n"
+    "  if (code==8) return vec3(min(2.0*d.a,1.0)); if (code==9) return vec3(max(1.0-2.0*d.a,0.0));\n"
+    "  return fix;\n"
+    "}\n"
     "void main(){\n"
     "  vec4 c = (u_gour != 0) ? v_col : f_col;\n"
     "  if (u_clear == 0) {\n"
@@ -225,7 +244,13 @@ static const char *const FS =
     "    }\n"
     "    if (u_amode == 1) c.a = min(2.0*c.a, 1.0); else if (u_amode == 2) c.a = max(1.0-2.0*c.a, 0.0);\n"
     "  }\n"
-    "  if (u_sfix.w != 0.0 && u_clear == 0) c.rgb *= u_sfix.rgb;\n"
+    "  if (u_sb != 0 && u_clear == 0) {\n"
+    "    vec4 d = texelFetch(u_dst, ivec2(gl_FragCoord.xy), 0);\n"
+    "    vec3 sv = c.rgb * bfac(u_bsrc, true, c, d, u_sfixc), dv = d.rgb * bfac(u_bdst, false, c, d, u_dfixc), o;\n"
+    "    if (u_bop==0) o = sv+dv; else if (u_bop==1) o = sv-dv; else if (u_bop==2) o = dv-sv;\n"
+    "    else if (u_bop==3) o = min(c.rgb,d.rgb); else if (u_bop==4) o = max(c.rgb,d.rgb); else o = abs(c.rgb-d.rgb);\n"
+    "    c = vec4(clamp(o,0.0,1.0), c.a);\n"
+    "  } else if (u_sfix.w != 0.0 && u_clear == 0) c.rgb *= u_sfix.rgb;\n"
     "  o_col = c;\n"
     "}\n";
 
@@ -268,7 +293,8 @@ static uint64_t g_prod_us, g_cons_us;       /* RS_GL_PROF: time recording draws 
 #endif
 #define QUEUE_LIMIT ((size_t)96 << 20)
 
-static int g_attached, g_scale = 1;
+static int g_attached, g_scale = 1, g_tee;
+static double g_tee_thr = 4.0;
 
 static gl_cmd *q_cmd(void) {
     if (g_in.ncmd == g_in.ccap) {
@@ -423,10 +449,11 @@ static int fbo_known(uint32_t a) {
     return 0;
 }
 
-static int gl_init(int w, int h) { (void)w; (void)h; return 0; }
+static int gl_init(int w, int h) { return g_tee ? psp_render_software.init(w, h) : 0; }
 static void gl_shutdown(void) { }
 
 static void gl_set_target(uint32_t addr, uint32_t stride, int fmt) {
+    if (g_tee) psp_render_software.set_target(addr, stride, fmt);
     if (!g_attached || addr == g_target) return;        /* stride/format changes do not change the FBO */
     g_target = addr;
     if (!fbo_known(addr) && g_nfbo_seen < 16) g_fbo_seen[g_nfbo_seen++] = addr;
@@ -435,23 +462,60 @@ static void gl_set_target(uint32_t addr, uint32_t stride, int fmt) {
     QU();
 }
 
+static char g_shot_path[640];
+
+/* Attached to a C_PRESENT when the frame is to be saved and/or compared with the software renderer. */
+typedef struct { char path[640]; uint32_t *sw; } present_aux;
+static uint32_t g_tee_pa, g_tee_ps, g_tee_pf;
+
 static void gl_present(void) {
     g_epoch++;
+    if (g_tee) psp_render_software.present();
     if (!g_attached) return;
     uint32_t a, s, f;
     psp_display_info(&a, &s, &f);
     if (!a) return;
+    present_aux *aux = NULL;
+    if (g_shot_path[0] || g_tee) {
+        aux = (present_aux *)calloc(1, sizeof *aux);
+        if (aux) {
+            memcpy(aux->path, g_shot_path, sizeof aux->path);
+            g_shot_path[0] = 0;
+            /* The GE may still be finishing the frame being shown, so the software copy of the *previous*
+             * frame is read now (a double-buffered game leaves it alone until it flips back). */
+            if (g_tee && g_tee_pa) {
+                aux->sw = (uint32_t *)malloc(480 * 272 * 4);
+                if (aux->sw) {
+                    const uint32_t bpp = g_tee_pf == 3 ? 4u : 2u;
+                    for (uint32_t y = 0; y < 272; y++)
+                        for (uint32_t x = 0; x < 480; x++) {
+                            const uint32_t at = g_tee_pa + (y * g_tee_ps + x) * bpp;
+                            aux->sw[y * 480 + x] = psp_color_expand(bpp == 4 ? psp_read32(at) : psp_read16(at), (int)g_tee_pf) | 0xFF000000u;
+                        }
+                }
+            }
+        }
+    }
+    g_tee_pa = a; g_tee_ps = s; g_tee_pf = f;
     QL();
-    gl_cmd *c = q_cmd(); c->type = C_PRESENT; c->a = a; c->b = s; c->c = f;
+    gl_cmd *c = q_cmd(); c->type = C_PRESENT; c->a = a; c->b = s; c->c = f; c->p = aux;
     QU();
 }
 
-static void gl_finish(void) { }
+void psp_gl_shot(const char *path) {
+    uint32_t a, s, f;
+    psp_display_info(&a, &s, &f);
+    if (!g_attached || !fbo_known(a)) { psp_display_capture(path); return; }   /* CPU-drawn frame: VRAM is the truth */
+    snprintf(g_shot_path, sizeof g_shot_path, "%s", path);
+}
+
+static void gl_finish(void) { if (g_tee) psp_render_software.finish(); }
 
 static float zclamp(float z) { return z < 0.0f ? 0.0f : (z > 65535.0f ? 65535.0f : z); }
 
 static void gl_draw_(int prim, const psp_vertex *v, int count, const psp_draw_state *st);
 static void gl_draw(int prim, const psp_vertex *v, int count, const psp_draw_state *st) {
+    if (g_tee) psp_render_software.draw(prim, v, count, st);
     const uint64_t t0 = NOWUS();
     gl_draw_(prim, v, count, st);
     g_prod_us += NOWUS() - t0;
@@ -543,6 +607,7 @@ static void gl_draw_(int prim, const psp_vertex *v, int count, const psp_draw_st
  * and hand them to the FBO that stands for that address. */
 static void gl_vram_write(uint32_t addr, uint32_t stride, int fmt, int w, int h) {
     g_epoch++;
+    /* (the software copy lives in VRAM, which the movie decoder has already written) */
     if (!g_attached || !fbo_known(addr) || w <= 0 || h <= 0 || w > 512 || h > 272) return;
     uint32_t *px = (uint32_t *)malloc((size_t)w * (size_t)h * 4);
     if (!px) return;
@@ -569,6 +634,9 @@ typedef struct { uint32_t addr; GLuint fbo, color, depth; } gl_fbo;
 static gl_fbo   g_fbos[MAX_FBO];
 static int      g_nfbos;
 static GLuint   g_prog, g_vao, g_vbo, g_samp[8], g_pfbo, g_ptex, g_ufbo, g_utex;
+static GLuint   g_dtex, g_pbo[2], g_wfbo, g_wtex;
+static int      g_pbo_i, g_pbo_full;
+static GLint    u_sb, u_bsrc, u_bdst, u_bop, u_dst, u_sfixc, u_dfixc;
 static GLint    u_inv, u_tex, u_ten, u_func, u_ta, u_dbl, u_gour, u_clear, u_amode, u_atest, u_env, u_sfix;
 static GLuint  *g_gltex; static size_t g_gltex_n;
 static uint32_t g_shown;
@@ -626,6 +694,7 @@ static int gl_setup(void) {
 #define U(n) glGetUniformLocation(g_prog, n)
     u_inv = U("u_inv"); u_tex = U("u_tex"); u_ten = U("u_ten"); u_func = U("u_func"); u_ta = U("u_ta"); u_dbl = U("u_dbl");
     u_gour = U("u_gour"); u_clear = U("u_clear"); u_amode = U("u_amode"); u_atest = U("u_atest"); u_env = U("u_env"); u_sfix = U("u_sfix");
+    u_sb = U("u_sb"); u_bsrc = U("u_bsrc"); u_bdst = U("u_bdst"); u_bop = U("u_bop"); u_dst = U("u_dst"); u_sfixc = U("u_sfixc"); u_dfixc = U("u_dfixc");
 #undef U
     glGenVertexArrays(1, &g_vao); glGenBuffers(1, &g_vbo);
     glBindVertexArray(g_vao); glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
@@ -649,6 +718,19 @@ static int gl_setup(void) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 512, 272, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glBindFramebuffer(GL_FRAMEBUFFER, g_ufbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_utex, 0);
+    glGenTextures(1, &g_wtex); glGenFramebuffers(1, &g_wfbo);   /* window-size (480S x 272S) present target */
+    glBindTexture(GL_TEXTURE_2D, g_wtex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 480 * g_scale, 272 * g_scale, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glBindFramebuffer(GL_FRAMEBUFFER, g_wfbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_wtex, 0);
+    glGenBuffers(2, g_pbo);                                     /* async readback of the presented frame */
+    for (int i = 0; i < 2; i++) { glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pbo[i]); glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)480 * 272 * 4 * g_scale * g_scale, NULL, GL_STREAM_READ); }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glGenTextures(1, &g_dtex);                                  /* destination copy for shader blending */
+    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_dtex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, FW, FH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glActiveTexture(GL_TEXTURE0);
     glProvokingVertex(GL_LAST_VERTEX_CONVENTION);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_PACK_ALIGNMENT, 1);
     g_bound_fbo = (GLuint)-1;
@@ -665,7 +747,8 @@ int psp_gl_attach(void *(*getproc)(const char *), int scale) {
 #if HAVE_THREADS
     host_mutex_init(&g_qm); host_cond_init(&g_qspace);
 #endif
-    fprintf(stderr, "gl: %s, internal scale %d\n", (const char *)glGetString(GL_VERSION), g_scale);
+    { const char *t = getenv("RS_GL_TEE"); g_tee = t != NULL; if (t && atof(t) > 0.0) g_tee_thr = atof(t); }
+    fprintf(stderr, "gl: %s, internal scale %d%s\n", (const char *)glGetString(GL_VERSION), g_scale, g_tee ? ", tee to software" : "");
     g_attached = 1;
     return 0;
 }
@@ -716,7 +799,7 @@ static void exec_draw(const gl_cmd *c, const gl_state *s) {
     glEnable(GL_SCISSOR_TEST);
     glScissor(x0 * g_scale, y0 * g_scale, (x1 - x0 + 1) * g_scale, (y1 - y0 + 1) * g_scale);
 
-    int amode = 0, sfix_on = 0;
+    int amode = 0, sfix_on = 0, sb = 0;
     if (s->clear) {
         glDisable(GL_BLEND);
         glColorMask(s->clear_color, s->clear_color, s->clear_color, s->clear_alpha);
@@ -726,8 +809,19 @@ static void exec_draw(const gl_cmd *c, const gl_state *s) {
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         if (s->ztest) { glEnable(GL_DEPTH_TEST); { static const GLenum ZF[8] = { 0x200, 0x207, 0x202, 0x205, 0x201, 0x203, 0x204, 0x206 }; glDepthFunc(ZF[s->zfunc & 7]); } glDepthMask(s->zwrite ? GL_TRUE : GL_FALSE); }
         else glDisable(GL_DEPTH_TEST);
-        if (s->blend) {
-            static const GLenum EQ[6] = { GL_FUNC_ADD, GL_FUNC_SUBTRACT, GL_FUNC_REVERSE_SUBTRACT, GL_MIN, GL_MAX, GL_FUNC_ADD };
+        if (s->blend && (s->bop == 5 || s->bsrc == 8 || s->bsrc == 9 || s->bdst == 8 || s->bdst == 9)) {
+            /* what fixed-function blending cannot do: absolute difference, 2 * destination alpha. The shader
+             * blends against a copy of the destination (taken inside the scissor box). */
+            glDisable(GL_BLEND);
+            glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, g_dtex);
+            glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x0 * g_scale, y0 * g_scale, x0 * g_scale, y0 * g_scale, (x1 - x0 + 1) * g_scale, (y1 - y0 + 1) * g_scale);
+            glActiveTexture(GL_TEXTURE0);
+            sb = 1;
+            glUniform1i(u_bsrc, s->bsrc); glUniform1i(u_bdst, s->bdst); glUniform1i(u_bop, s->bop);
+            glUniform3f(u_sfixc, (float)(s->sfix & 255) / 255.0f, (float)((s->sfix >> 8) & 255) / 255.0f, (float)((s->sfix >> 16) & 255) / 255.0f);
+            glUniform3f(u_dfixc, (float)(s->dfix & 255) / 255.0f, (float)((s->dfix >> 8) & 255) / 255.0f, (float)((s->dfix >> 16) & 255) / 255.0f);
+        } else if (s->blend) {
+            static const GLenum EQ[5] = { GL_FUNC_ADD, GL_FUNC_SUBTRACT, GL_FUNC_REVERSE_SUBTRACT, GL_MIN, GL_MAX };
             GLenum sf = bfactor(s->bsrc, 0, &amode);
             const GLenum df = bfactor(s->bdst, 1, &amode);
             if (s->bsrc == 10) {           /* SFIX: folded into the colour, so SFIX and DFIX can differ */
@@ -735,23 +829,81 @@ static void exec_draw(const gl_cmd *c, const gl_state *s) {
                 glUniform4f(u_sfix, (float)(s->sfix & 255) / 255.0f, (float)((s->sfix >> 8) & 255) / 255.0f, (float)((s->sfix >> 16) & 255) / 255.0f, 1.0f);
             }
             glEnable(GL_BLEND);
-            glBlendEquationSeparate(EQ[s->bop > 5 ? 0 : s->bop], GL_FUNC_ADD);
+            glBlendEquationSeparate(EQ[s->bop > 4 ? 0 : s->bop], GL_FUNC_ADD);
             glBlendFuncSeparate(sf, df, GL_ONE, GL_ZERO);       /* destination alpha: the source's, as the software path stores it */
             const uint32_t fx = s->dfix;
             glBlendColor((float)(fx & 255) / 255.0f, (float)((fx >> 8) & 255) / 255.0f, (float)((fx >> 16) & 255) / 255.0f, 1.0f);
         } else glDisable(GL_BLEND);
         glUniform4i(u_atest, s->atest, s->afunc, s->aref, s->amask);
     }
+    glUniform1i(u_sb, sb);
     glUniform1i(u_amode, amode);
     if (!sfix_on) glUniform4f(u_sfix, 1, 1, 1, 0);
     glDrawArrays(GL_TRIANGLES, (GLint)c->a, (GLsizei)c->b);
+}
+
+static int present_read(uint32_t addr, uint32_t *out);
+static void ppm_save_wh(const char *path, const uint32_t *px, int w, int h) {
+    FILE *fp = fopen(path, "wb");
+    if (!fp) return;
+    fprintf(fp, "P6\n%d %d\n255\n", w, h);
+    for (int i = 0; i < w * h; i++) { const uint32_t c = px[i]; const uint8_t rgb[3] = { (uint8_t)c, (uint8_t)(c >> 8), (uint8_t)(c >> 16) }; fwrite(rgb, 1, 3, fp); }
+    fclose(fp);
+}
+static void ppm_save(const char *path, const uint32_t *px) { ppm_save_wh(path, px, 480, 272); }
+
+/* RS_GL_TEE=<threshold>: every draw also goes to the software rasteriser; each presented frame is compared
+ * (mean absolute RGB difference, 0..255) and frames above the threshold are saved as tee_NNNNN_{gl,sw}.ppm
+ * in RS_TEE_DIR (default "."), at most RS_TEE_MAX (default 40). */
+static void present_aux_run(present_aux *x, uint32_t addr) {
+    static uint32_t px[480 * 272], prev[480 * 272];
+    static int n, saved, have_prev, last_saved = -1000;
+    if (present_read(addr, px) != 0) return;
+    if (x->path[0] && g_scale > 1) {                 /* a shot is taken at the internal resolution */
+        gl_fbo *f = fbo_get(addr);
+        const int W = 480 * g_scale, H = 272 * g_scale;
+        uint32_t *big = f ? (uint32_t *)malloc((size_t)W * H * 4) : NULL;
+        if (big) {
+            glDisable(GL_SCISSOR_TEST);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, f->fbo); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_wfbo);
+            glBlitFramebuffer(0, 0, W, H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer(GL_FRAMEBUFFER, g_wfbo); g_bound_fbo = g_wfbo;
+            glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, big);
+            ppm_save_wh(x->path, big, W, H);
+            free(big);
+        }
+    } else if (x->path[0]) ppm_save(x->path, px);
+    if (!g_tee) return;
+    /* x->sw is the software copy of the frame shown by the previous present: compare it with the GL
+     * frame kept from then. */
+    if (x->sw && have_prev) {
+        uint64_t sum = 0;
+        for (int i = 0; i < 480 * 272; i++) {
+            const uint32_t a = prev[i], b = x->sw[i];
+            for (int k = 0; k < 24; k += 8) { const int d = (int)((a >> k) & 255) - (int)((b >> k) & 255); sum += (uint64_t)(d < 0 ? -d : d); }
+        }
+        const double diff = (double)sum / (480.0 * 272.0 * 3.0);
+        n++;
+        fprintf(stderr, "tee %d %.2f\n", n, diff);
+        const char *mx = getenv("RS_TEE_MAX");
+        if (diff > g_tee_thr && saved < (mx ? atoi(mx) : 40) && n - last_saved >= 25) {
+            last_saved = n;
+            const char *dir = getenv("RS_TEE_DIR");
+            char p[700];
+            snprintf(p, sizeof p, "%s/tee_%05d_gl.ppm", dir ? dir : ".", n); ppm_save(p, prev);
+            snprintf(p, sizeof p, "%s/tee_%05d_sw.ppm", dir ? dir : ".", n); ppm_save(p, x->sw);
+            saved++;
+        }
+    }
+    memcpy(prev, px, sizeof prev);
+    have_prev = 1;
 }
 
 static void exec(gl_queue *q) {
     if (!q->ncmd) return;
     glBindVertexArray(g_vao); glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(q->nvert * sizeof(gl_vert)), q->vert, GL_STREAM_DRAW);
-    glUseProgram(g_prog); glUniform1i(u_tex, 0);
+    glUseProgram(g_prog); glUniform1i(u_tex, 0); glUniform1i(u_dst, 1);
     for (size_t i = 0; i < q->ncmd; i++) {
         const gl_cmd *c = &q->cmd[i];
         switch (c->type) {
@@ -776,7 +928,10 @@ static void exec(gl_queue *q) {
         case C_TEXFREE:
             if (c->a < g_gltex_n && g_gltex[c->a]) { glDeleteTextures(1, &g_gltex[c->a]); g_gltex[c->a] = 0; }
             break;
-        case C_PRESENT: g_shown = c->a; break;
+        case C_PRESENT:
+            g_shown = c->a;
+            if (c->p) { present_aux_run((present_aux *)c->p, c->a); free(((present_aux *)c->p)->sw); free(c->p); }
+            break;
         case C_UPLOAD: {
             gl_fbo *f = fbo_get(c->a); if (!f) f = fbo_make(c->a);
             if (f) {
@@ -785,7 +940,7 @@ static void exec(gl_queue *q) {
                 glDisable(GL_SCISSOR_TEST);
                 glBindFramebuffer(GL_READ_FRAMEBUFFER, g_ufbo);
                 glBindFramebuffer(GL_DRAW_FRAMEBUFFER, f->fbo); g_bound_fbo = (GLuint)-1;
-                glBlitFramebuffer(0, 0, (GLint)c->b, (GLint)c->c, 0, 0, (GLint)c->b * g_scale, (GLint)c->c * g_scale, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                glBlitFramebuffer(0, 0, (GLint)c->b, (GLint)c->c, 0, 0, (GLint)c->b * g_scale, (GLint)c->c * g_scale, GL_COLOR_BUFFER_BIT, g_scale > 1 ? GL_LINEAR : GL_NEAREST);   /* movies etc.: smooth when upscaled */
             }
             free(c->p);
             break;
@@ -796,9 +951,9 @@ static void exec(gl_queue *q) {
 }
 
 int psp_gl_frame(uint32_t *out) {
-    if (!g_attached || g_gl_failed) return psp_display_read(out);
+    if (!g_attached || g_gl_failed) { if (!g_attached || g_scale == 1) return psp_display_read(out); static uint32_t t[480 * 272]; if (psp_display_read(t) != 0) return -1; for (int y = 0; y < 272 * g_scale; y++) for (int x = 0; x < 480 * g_scale; x++) out[y * 480 * g_scale + x] = t[(y / g_scale) * 480 + x / g_scale]; return 0; }
     if (!g_gl_ready) {
-        if (gl_setup() != 0) { g_gl_failed = 1; return psp_display_read(out); }
+        if (gl_setup() != 0) { g_gl_failed = 1; return -1; }
         g_gl_ready = 1;
     }
     QL();
@@ -815,7 +970,39 @@ int psp_gl_frame(uint32_t *out) {
     g_cons_us += NOWUS() - te;
 
     if (!g_shown) return -1;
+    const int W = 480 * g_scale, H = 272 * g_scale;
     gl_fbo *f = fbo_get(g_shown);
+    if (!f) {                                         /* shown memory the GPU never drew: the CPU wrote it */
+        static uint32_t tmp[480 * 272];
+        if (psp_display_read(tmp) != 0) return -1;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) out[y * W + x] = tmp[(y / g_scale) * 480 + x / g_scale];
+        return 0;
+    }
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, f->fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_wfbo);
+    glBlitFramebuffer(0, 0, W, H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, g_wfbo); g_bound_fbo = g_wfbo;
+    /* Read back through two pixel-pack buffers: this frame's copy starts now and is collected next time, so the
+     * CPU never waits for the GPU (the window shows the frame one UI tick late). */
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pbo[g_pbo_i]);
+    glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);
+    g_pbo_i ^= 1;
+    int ret = -1;
+    if (g_pbo_full) {
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, g_pbo[g_pbo_i]);
+        const uint32_t *m = (const uint32_t *)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)W * H * 4, GL_MAP_READ_BIT);
+        if (m) { for (int i = 0; i < W * H; i++) out[i] = m[i] | 0xFF000000u; glUnmapBuffer(GL_PIXEL_PACK_BUFFER); ret = 0; }
+    }
+    g_pbo_full = 1;
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    return ret;
+}
+
+int psp_gl_scale(void) { return g_scale; }
+
+static int present_read(uint32_t addr, uint32_t *out) {
+    gl_fbo *f = fbo_get(addr);
     if (!f) return psp_display_read(out);             /* shown memory the GPU never drew: the CPU wrote it */
     glDisable(GL_SCISSOR_TEST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, f->fbo);

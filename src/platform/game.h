@@ -10,6 +10,10 @@ int  rs_game_start(const char *data_dir);   /* 0 if the boot thread started */
 int  rs_game_running(void);
 void rs_game_debug_dump(void);  /* stderr: HLE counters (debug runs) */
 /* 480x272 0xAABBGGRR, returns -1 until the game has shown a frame */
+/* Frame size is 480*S x 272*S, S = rs_game_scale() (1 unless the GPU renderer runs at a higher internal scale). */
+int  rs_game_scale(void);
+/* Renderer for the next game start: gpu = 0 software / 1 OpenGL, scale = internal resolution multiplier (GPU only). */
+void rs_game_set_renderer(int gpu, int scale);
 int  rs_game_frame(uint32_t *pixels);
 void rs_game_input(uint32_t buttons, uint8_t ax, uint8_t ay);
 void rs_game_set_volume(float v);   /* 0..1, takes effect at once */

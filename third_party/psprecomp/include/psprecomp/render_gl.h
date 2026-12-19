@@ -17,9 +17,18 @@
 int psp_gl_attach(void *(*getproc)(const char *name), int scale);
 
 /* Run everything recorded so far and copy the displayed framebuffer, as
- * 0xAABBGGRR 480x272, into `out`. Context thread only. Returns 0 on success,
- * -1 if nothing is on display yet. When the game displays memory the GPU never
- * drew into, falls back to reading VRAM. */
+ * 0xAABBGGRR (480*S) x (272*S) pixels, into `out`; S = psp_gl_scale(). Context
+ * thread only. Returns 0 on success, -1 if there is nothing new to show (the
+ * copy is collected asynchronously, one call late). When the game displays
+ * memory the GPU never drew into, falls back to reading VRAM. */
 int psp_gl_frame(uint32_t *out);
+
+/* Test aid: save the frame the *next* present() shows as a PPM at `path`.
+ * Callable from the recording thread; the file is written once the host has
+ * run the queue up to that present. */
+void psp_gl_shot(const char *path);
+
+/* Internal scale S (>= 1) chosen at attach time; the size of psp_gl_frame's output is 480S x 272S. */
+int psp_gl_scale(void);
 
 #endif

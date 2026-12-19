@@ -12,6 +12,7 @@
 
 #include "psprecomp/hle.h"
 #include "psprecomp/render.h"
+#include "psprecomp/render_gl.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -51,8 +52,20 @@ uint32_t psp_dt_hi = 0x3D080000u;
 uint32_t psp_min_vblank = 2;
 uint32_t psp_anim_hi = 0x3F800000u;   /* 1.0f: animation time step per frame */
 
+/* Test aid: RS_SHOT_GUEST=N saves the shown frame every N guest frames (calls to
+ * sceDisplaySetFrameBuf) as <RS_SHOT_PREFIX>_NNNN.ppm, so two renderers can be
+ * compared frame for frame whatever the host's frame rate. */
+static unsigned g_shot_every, g_setfb_n;
+static char g_shot_prefix[512];
+unsigned psp_display_guest_frames(void) { return g_setfb_n; }
+unsigned psp_display_shot_every(void) { return g_shot_every; }
+
 void psp_display_init(void) {
     const char *e = getenv("RS_FPS");
+    const char *sg = getenv("RS_SHOT_GUEST");
+    g_shot_every = sg ? (unsigned)atoi(sg) : 0;
+    const char *sp = getenv("RS_SHOT_PREFIX");
+    snprintf(g_shot_prefix, sizeof g_shot_prefix, "%s", sp ? sp : "shotg");
     if (e && atoi(e) >= 60) { psp_dt_hi = 0x3C880000u; psp_min_vblank = 1; psp_anim_hi = 0x3F000000u; }
     psp_display_reset();
 }
@@ -114,6 +127,13 @@ static void hle_SetFrameBuf(void) {
     g_fb_width  = psp_arg(1);
     g_fb_format = psp_arg(2);
     if (!g_fb_width) g_fb_width = 512;
+    g_setfb_n++;
+    if (g_shot_every && g_setfb_n % g_shot_every == 0) {
+        char path[640];
+        snprintf(path, sizeof path, "%s_%04u.ppm", g_shot_prefix, g_setfb_n / g_shot_every);
+        if (!strcmp(psp_render_current()->name, "gl")) psp_gl_shot(path);
+        else psp_display_capture(path);
+    }
     psp_render_current()->present();   /* GPU backends: this is the frame boundary */
     psp_ret(SCE_KERNEL_ERROR_OK);
 }

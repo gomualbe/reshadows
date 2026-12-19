@@ -32,10 +32,31 @@ and a render thread of its own (nothing to gain over the UI thread at 60 Hz). Ba
   framebuffer is sampled straight from that FBO (render-to-texture). Movie CSC (`sceMpegAvcCsc`) calls
   `psp_render_vram_write`, which uploads into the destination FBO when it is one.
 
+## Phase 2/3 additions
+- **Comparing with software** (`RS_GL_TEE=<threshold>`): every draw also goes to the software rasteriser; each presented frame is
+  compared with the software frame (mean abs RGB diff, printed as `tee N diff`) and frames above the threshold are saved as
+  `tee_NNNNN_{gl,sw}.ppm` in `RS_TEE_DIR` (max `RS_TEE_MAX`, at least 25 frames apart). The software copy is read at the *next*
+  present (the GE may still be finishing the shown buffer). Movie frames compare badly (the CPU writes them) - ignore those.
+  `RS_SHOT_GUEST=N` + `RS_SHOT_PREFIX` saves every N-th guest frame (sceDisplaySetFrameBuf) as PPM, any renderer; with it the
+  input script is keyed to guest frames (x2). Runs are not deterministic frame for frame, hence the tee.
+- **Shader blending** for what fixed-function cannot do: blend op 5 (abs diff, factors ignored as in the software path) and
+  factors 8/9 (2 x dst alpha). The draw copies the scissor box of the target into a texture and blends in the fragment shader.
+- **Present**: the shown FBO is blitted to a 480S x 272S FBO and read back through two PBOs (async, one UI tick late); no GPU stall.
+  Showing the FBO without any readback needs the window's SDL_Renderer to be OpenGL and share textures with our context -
+  not done; the readback is ~1 ms.
+- **Internal scale** `RS_GL_SCALE=1..4` (or Settings: "Risoluzione interna"): FBOs, viewport, scissor scale; CPU uploads
+  (movie CSC) are upscaled bilinearly; the window texture is 480S x 272S. Shots (`RS_SHOT_GUEST`) are saved at that size.
+- **Settings** (`renderer`, `resolution`): applied at the next game start; `RS_RENDERER` / `RS_GL_SCALE` override.
+
+## CPU reads of GPU-written VRAM
+Not detectable: guest memory is a flat array and loads/stores are compiled inline, so the runtime sees no read of a framebuffer
+region. Consequences: a game that copies the framebuffer with the CPU, or uploads it as a texture from a *non-exact* address, sees
+stale VRAM. Texture addresses that equal a framebuffer address are sampled from the FBO. Tenchu's mission, menus and the "sense"
+view do not use anything else (all texture addresses seen inside VRAM were in the texture pool). `RS_GL_TEE` still shows the software
+result since VRAM is written by the software path there.
+
 ## Not done / known gaps
-Stencil, colour test, logic ops, dithering, colour mask state, lines/points (sw skips them too), blend op 5
-(abs diff -> add), blend factors 8/9 (2*dst alpha, approximated), SFIX+alpha-doubling combos, CPU reads of
-GPU-written VRAM, depth-buffer reads, texture/FBO aliasing at non-matching offsets, CPU writes into a shown
-framebuffer other than the movie CSC (falls back to VRAM read only if no FBO exists for the shown address),
-mipmaps, S>1 for CPU uploads is nearest. Present path reads back (480x272 RGBA, ~0.5 MB) into the existing
-SDL texture; phase 2 should present the FBO directly.
+Stencil, colour test, logic ops, dithering, colour mask state (none of these are in `psp_draw_state`, and the software renderer
+does not do them either), lines/points, SFIX+alpha-doubling combos with fixed-function blend, depth-buffer reads, texture/FBO
+aliasing at non-matching offsets, CPU writes into a shown framebuffer other than the movie CSC, mipmaps.
+Open visual difference: the "sense" view (ring overlay) is ~7/255 off the software result in G/B (cause not found).

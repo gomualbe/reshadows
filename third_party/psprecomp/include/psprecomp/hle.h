@@ -144,6 +144,8 @@ int      psp_display_capture(const char *path);
  * set a framebuffer. */
 int      psp_display_read(uint32_t *out);
 uint64_t psp_display_vblanks(void);
+unsigned psp_display_guest_frames(void);   /* sceDisplaySetFrameBuf calls so far */
+unsigned psp_display_shot_every(void);     /* RS_SHOT_GUEST, 0 = off */
 uint32_t psp_display_framebuffer(void);
 void     psp_display_info(uint32_t *addr, uint32_t *stride, uint32_t *fmt);
 
