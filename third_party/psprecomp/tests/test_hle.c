@@ -286,15 +286,15 @@ static void test_threads(void) {
 
     /* The exit status the thread returned is what a waiter sees -- and waiting
      * is also how the caller gives the CPU away, so the body runs here. */
-    uint32_t out = 0x08802000u;
-    CHECK(call(WAITEND, thid, out, 0, 0) == 0, "wait-for-end succeeds");
+    uint32_t wrc = call(WAITEND, thid, 0, 0x21, 0);
+    CHECK(wrc == 0x1234, "wait-for-end returns the exit status (a2 is stale, not a timeout), got 0x%X", wrc);
     CHECK(g_thread_ran == 1, "the thread entry ran once the caller gave up the CPU");
     CHECK(g_thread_arg == 7, "argument reached the thread, got %u", g_thread_arg);
     CHECK(g_thread_sp != caller_sp && g_thread_sp != 0,
           "the thread ran on its own stack (0x%08X vs caller 0x%08X)",
           g_thread_sp, caller_sp);
     CHECK((g_thread_sp & 15) == 0, "the thread stack pointer is 16-byte aligned");
-    CHECK(psp_read32(out) == 0x1234, "exit status recorded, got 0x%X", psp_read32(out));
+    CHECK(wrc == 0x1234, "exit status recorded");
     CHECK(psp_cpu.r[PSP_REG_SP] == caller_sp, "caller's stack pointer restored");
 
     /* Deleting frees the stack. */
@@ -360,7 +360,7 @@ static void test_threads(void) {
     g_sleeper_stage = 0;
     CHECK(call(START, sid2, 0, 0, 0) == 0, "third thread started");
     CHECK(call(WAKEUP, sid2, 0, 0, 0) == 0, "wakeup succeeds");
-    CHECK(call(WAITEND, sid2, 0, 0, 0) == 0, "and that sleeper reaches its end");
+    CHECK((int32_t)call(WAITEND, sid2, 0, 0x21, 0) >= 0, "and that sleeper reaches its end");
     CHECK(g_sleeper_stage == 2, "the pending wakeup is consumed, not stranded");
 
     /* The same shape over a semaphore: a wait with no timeout blocks, and a
@@ -380,7 +380,7 @@ static void test_threads(void) {
 #endif
 
     CHECK(call(SIGNAL, g_test_sema, 1, 0, 0) == 0, "signal succeeds");
-    CHECK(call(WAITEND, wid, 0, 0, 0) == 0, "the waiter reaches its end");
+    CHECK((int32_t)call(WAITEND, wid, 0, 0x21, 0) >= 0, "the waiter reaches its end");
     CHECK(g_waiter_stage == 2, "the signal released it");
 
     CHECK(call(START, 0xDEADBEEF, 0, 0, 0) == SCE_KERNEL_ERROR_ILLEGAL_THID,
@@ -850,7 +850,7 @@ static void test_callbacks(void) {
     psp_register(OTHER, fake_other_thread);
     uint32_t oid = call5(CREATE_TH, 0, OTHER, 32, 0x4000, 0);
     CHECK(call(START, oid, 0, 0, 0) == 0, "notifying thread started");
-    CHECK(call(END, oid, 0x08804000u, 0, 0) == 0, "notifying thread ended");
+    CHECK((int32_t)call(END, oid, 0, 0x21, 0) >= 0, "notifying thread ended");
     CHECK(g_other_ran == 0, "another thread's check runs nothing of this thread's (got %u)",
           g_other_ran);
     CHECK(g_other_delta == 0, "and does not deliver it on the way (delta %u)", g_other_delta);

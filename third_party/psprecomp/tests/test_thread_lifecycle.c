@@ -74,8 +74,7 @@ static void test_pinned(void) {
     call("sceKernelEnableSubIntr", 1, 2, 0, 0);
     uint32_t id = create();
     REQUIRE(call("sceKernelStartThread", id, 0, 0, 0) == 0);
-    REQUIRE(call("sceKernelWaitThreadEnd", id, OUT, 0, 0) == 0);
-    REQUIRE(psp_read32(OUT) == 0x1234);
+    REQUIRE(call("sceKernelWaitThreadEnd", id, 0, 0x21, 0) == (uint32_t)(0x1234));
     REQUIRE(handler_created != 0 && handler_created != id);
     REQUIRE(call("sceKernelDeleteThread", handler_created, 0, 0, 0) == 0);
     psp_threadman_reset();
@@ -87,8 +86,7 @@ static void test_delete(void) {
     for (unsigned i = 0; i < 512; i++) {
         uint32_t id = create();
         REQUIRE(call("sceKernelStartThread", id, 0, 0, 0) == 0);
-        REQUIRE(call("sceKernelWaitThreadEnd", id, OUT, 0, 0) == 0);
-        REQUIRE(psp_read32(OUT) == 0x1234);
+        REQUIRE(call("sceKernelWaitThreadEnd", id, 0, 0x21, 0) == (uint32_t)(0x1234));
         REQUIRE(psp_sysmem_free() == before);
         /* No explicit DeleteThread: creation must reap the previous host. */
     }
@@ -106,8 +104,7 @@ static void test_terminate(int pending) {
         REQUIRE(stage == 1);
     }
     REQUIRE(call("sceKernelTerminateThread", id, 0, 0, 0) == 0);
-    REQUIRE(call("sceKernelWaitThreadEnd", id, OUT, 0, 0) == 0);
-    REQUIRE(psp_read32(OUT) == SCE_KERNEL_ERROR_THREAD_TERMINATED);
+    REQUIRE(call("sceKernelWaitThreadEnd", id, 0, 0x21, 0) == (uint32_t)(SCE_KERNEL_ERROR_THREAD_TERMINATED));
     REQUIRE(stage == (pending ? 0u : 1u));
     finish = 1;
     for (unsigned i = 0; i < 8; i++) psp_threadman_yield();
@@ -123,8 +120,7 @@ static void test_terminate(int pending) {
     uint32_t id = create();
     REQUIRE(call("sceKernelStartThread", id, 0, 0, 0) == 0);
     REQUIRE(call("sceKernelTerminateThread", id, 0, 0, 0) == 0);
-    REQUIRE(call("sceKernelWaitThreadEnd", id, OUT, 0, 0) == 0);
-    REQUIRE(psp_read32(OUT) == 0x55);
+    REQUIRE(call("sceKernelWaitThreadEnd", id, 0, 0x21, 0) == (uint32_t)(0x55));
     REQUIRE(call("sceKernelDeleteThread", id, 0, 0, 0) == 0);
 #endif
 }
@@ -154,8 +150,7 @@ static void test_reset(void) {
         for (unsigned i = 0; i < 32; i++) {
             uint32_t id = create();
             REQUIRE(call("sceKernelStartThread", id, 0, 0, 0) == 0);
-            REQUIRE(call("sceKernelWaitThreadEnd", id, OUT, 0, 0) == 0);
-            REQUIRE(psp_read32(OUT) == 0x55);
+            REQUIRE(call("sceKernelWaitThreadEnd", id, 0, 0x21, 0) == (uint32_t)(0x55));
             /* Deliberately do NOT delete: reset must join these hosts before
              * destroying their synchronization objects and reusing records. */
         }

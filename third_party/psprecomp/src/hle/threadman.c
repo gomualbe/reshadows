@@ -1148,19 +1148,25 @@ static int end_reached(void *p) {
 }
 
 static void wait_thread_end(void) {
+    /* sceKernelWaitThreadEnd(thid, SceUInt *timeout): two arguments. A third
+     * one was once read as the timeout pointer, so whatever a2 held when the
+     * game called (a stale register, often a small integer such as 0x21) became
+     * a timeout address -- an unreadable one yields 0, which tmo() turns into
+     * 1 us, and the wait gave up at once with the thread still running. On
+     * success the call returns the thread's exit status, as the firmware does. */
     psp_thread *t = find_thread(psp_arg(0));
     if (!t) { psp_ret(SCE_KERNEL_ERROR_ILLEGAL_THID); return; }
-    uint32_t out = psp_arg(1), timeout = tmo(psp_arg(2));
+    uint32_t timeout = tmo(psp_arg(1));
     struct end_ctx c = { t, g_tls_me ? g_tls_me->end_waits : NULL };
 
     t->end_waiters++;
     if (g_tls_me) g_tls_me->end_waits = &c;
     uint32_t rc = wait_loop(end_reached, &c, timeout, W_THREAD_END,
                             "sceKernelWaitThreadEnd", t->name);
-    if (out) psp_write32(out, t->exit_status);
+    uint32_t status = t->exit_status;
     t->end_waiters--;
     if (g_tls_me) g_tls_me->end_waits = c.prev;
-    psp_ret(rc);
+    psp_ret(rc == SCE_KERNEL_ERROR_OK ? status : rc);
 }
 
 static void hle_WaitThreadEnd(void) { wait_thread_end(); }

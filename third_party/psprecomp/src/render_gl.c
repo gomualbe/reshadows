@@ -475,8 +475,14 @@ static uint32_t tex_get(const psp_draw_state *st) {
     else {
         psp_draw_state t = *st;
         t.tex_clamp_u = t.tex_clamp_v = 1;                 /* in range: wrap never matters while decoding */
+        /* A 512-row buffer holding a 272-row picture (the movie frame at 0x04110000) runs off the end of VRAM:
+         * decode only the rows that exist, like the software renderer; the rest stays black. */
+        int vh = h;
+        const uint32_t rowb = (uint32_t)st->tex_bw * BPP[st->tex_fmt] / 8;
+        if (rowb && st->tex_fmt < PSP_TPSM_DXT1)
+            while (vh > 0 && !psp_mem_ptr(st->tex_addr, rowb * (uint32_t)vh)) vh = vh > 8 ? (vh - 1) & ~7 : 0;
         for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++) px[y * w + x] = psp_tex_fetch(&t, x, y);
+            for (int x = 0; x < w; x++) px[y * w + x] = y < vh ? psp_tex_fetch(&t, x, y) : 0;
     }
 
     QL();
