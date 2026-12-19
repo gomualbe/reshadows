@@ -17,6 +17,7 @@
  */
 
 #include "psprecomp/hle.h"
+#include "psprecomp/render.h"
 #include "psprecomp/mem.h"
 #include "psprecomp/cpu.h"
 #include "psprecomp/dispatch.h"
@@ -389,6 +390,7 @@ static void h_Csc(void) {
             const uint8_t *s = m->rgba + ((size_t)(y0 + y) * m->w + x0 + x) * 4;
             put_px(dest + ((uint32_t)y * stride + (uint32_t)x) * (uint32_t)bpp, m->pix, s[0], s[1], s[2]);
         }
+    psp_render_vram_write(dest, stride, m->pix, rw, rh);
     if (g_trace > 0) {
         int nz = 0;
         for (int y = 0; y < rh; y += 2) for (int x = 0; x < rw; x += 2)

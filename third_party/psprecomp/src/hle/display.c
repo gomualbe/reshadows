@@ -59,6 +59,7 @@ void psp_display_init(void) {
 
 uint64_t psp_display_vblanks(void) { return g_vblank_count; }
 uint32_t psp_display_framebuffer(void) { return g_fb_addr; }
+void psp_display_info(uint32_t *a, uint32_t *s, uint32_t *f) { *a = g_fb_addr; *s = g_fb_width; *f = g_fb_format; }
 
 /* Write the current framebuffer as a binary PPM. Returns 0 on success, -1 if
  * no framebuffer has been set yet (which is itself worth knowing during
@@ -113,6 +114,7 @@ static void hle_SetFrameBuf(void) {
     g_fb_width  = psp_arg(1);
     g_fb_format = psp_arg(2);
     if (!g_fb_width) g_fb_width = 512;
+    psp_render_current()->present();   /* GPU backends: this is the frame boundary */
     psp_ret(SCE_KERNEL_ERROR_OK);
 }
 

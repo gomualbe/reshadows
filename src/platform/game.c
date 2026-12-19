@@ -10,6 +10,7 @@
 #include <psprecomp/mem.h>
 #include <psprecomp/module.h>
 #include <psprecomp/render.h>
+#include <psprecomp/render_gl.h>
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -247,12 +248,14 @@ void rs_game_set_prompts(const char *const labels[5], const char *font_path) {
     }
 }
 
+static void gl_setup(void);
 int rs_game_start(const char *data) {
     if (SDL_GetAtomicInt(&g_running)) return 0;
     audio_open();
     rs_atrac_ffmpeg_init(data);
     rs_mpeg_ffmpeg_init(data);
     SDL_strlcpy(g_data, data, sizeof g_data);
+    gl_setup();
     SDL_SetAtomicInt(&g_running, 1);
     SDL_PropertiesID props = SDL_CreateProperties();
     SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void *)boot_thread);
@@ -274,7 +277,32 @@ void rs_game_debug_dump(void) {
 }
 
 int rs_game_running(void) { return SDL_GetAtomicInt(&g_running); }
-int rs_game_frame(uint32_t *px) { return rs_game_running() ? psp_display_read(px) : -1; }
+/* RS_RENDERER=gl: the GE draws on the GPU. The context lives in a hidden window on this (the main)
+ * thread; the GE thread only records, psp_gl_frame() below executes it. RS_GL_SCALE=n renders at n x. */
+static int g_gl;
+static void *gl_proc(const char *n) { return (void *)SDL_GL_GetProcAddress(n); }
+static void gl_setup(void) {
+    const char *r = getenv("RS_RENDERER");
+    if (!r || SDL_strcmp(r, "gl") != 0) return;
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#ifdef __APPLE__
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#endif
+    SDL_Window *w = SDL_CreateWindow("ReShadows GL", 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+    SDL_GLContext c = w ? SDL_GL_CreateContext(w) : NULL;
+    if (!c || !SDL_GL_MakeCurrent(w, c)) { fprintf(stderr, "gl: no context (%s), staying on software\n", SDL_GetError()); return; }
+    const char *sc = getenv("RS_GL_SCALE");
+    if (psp_gl_attach(gl_proc, sc ? SDL_atoi(sc) : 1) != 0) { fprintf(stderr, "gl: missing functions, staying on software\n"); return; }
+    psp_render_select("gl");
+    g_gl = 1;
+}
+
+int rs_game_frame(uint32_t *px) {
+    if (!rs_game_running()) return -1;
+    return g_gl ? psp_gl_frame(px) : psp_display_read(px);
+}
 /* RS_AUTOPRESS=1: a test aid for unattended runs. Taps START, then CROSS,
  * for a few frames every two seconds, so a run walks through menus. */
 /* RS_INPUT_SCRIPT=<file>: a test aid. Lines "<frame> <BUTTON> [frames]" press

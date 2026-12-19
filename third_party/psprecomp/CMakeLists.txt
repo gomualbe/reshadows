@@ -38,6 +38,7 @@ add_library(psprecomp STATIC
     src/dispatch.c
     src/ctors.c
     src/render.c
+    src/render_gl.c
     src/vfpu.c
     src/traps.c
     src/window.c

@@ -842,9 +842,13 @@ static const psp_render_backend *g_backend = &psp_render_software;
 
 const psp_render_backend *psp_render_current(void) { return g_backend; }
 
+void psp_render_vram_write(uint32_t addr, uint32_t stride, int fmt, int w, int h) {
+    if (g_backend->vram_write) g_backend->vram_write(addr, stride, fmt, w, h);
+}
+
 int psp_render_select(const char *name) {
     static const psp_render_backend *const all[] = {
-        &psp_render_software, &psp_render_null
+        &psp_render_software, &psp_render_null, &psp_render_gl
     };
     if (!name) return -1;
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++) {

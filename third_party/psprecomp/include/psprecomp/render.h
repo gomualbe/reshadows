@@ -110,7 +110,15 @@ typedef struct {
 
     /* sceDisplaySetFrameBuf -- show what has accumulated. */
     void (*present)(void);
+
+    /* Optional (may be NULL): the CPU just wrote a w x h block of pixels at
+     * `addr` (row stride `stride` pixels, format `fmt`) -- the movie decoder's
+     * colour conversion. A backend that keeps its own copy of the framebuffer
+     * uses this to pick the pixels up. */
+    void (*vram_write)(uint32_t addr, uint32_t stride, int fmt, int w, int h);
 } psp_render_backend;
+
+void psp_render_vram_write(uint32_t addr, uint32_t stride, int fmt, int w, int h);
 
 /* Select a backend by name ("software", "null", ...). Returns 0 on success,
  * -1 if the name is unknown, leaving the current backend in place. */
@@ -122,6 +130,7 @@ const psp_render_backend *psp_render_current(void);
 /* Backends provided by the runtime. */
 extern const psp_render_backend psp_render_software;
 extern const psp_render_backend psp_render_null;
+extern const psp_render_backend psp_render_gl;
 
 /* Pixels written by the active backend -- the proof of life during bring-up. */
 uint64_t psp_render_pixels(void);
