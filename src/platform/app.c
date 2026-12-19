@@ -12,6 +12,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 
 #include "game.h"
 #include "prepare.h"
@@ -505,6 +508,14 @@ static int handle(const SDL_Event *e) {
 static void default_paths(int argc, char **argv) {
     const char *base = SDL_GetBasePath();
     snprintf(A.data, sizeof A.data, "%swork", base ? base : "");
+#if !defined(_WIN32)
+    {   /* an AppImage (or any read-only install) cannot hold the prepared game: use the per-user dir */
+        if (getenv("APPIMAGE") || (base && access(base, W_OK) != 0)) {
+            char *pd = SDL_GetPrefPath("gomualbe", "ReShadows");
+            if (pd) { snprintf(A.data, sizeof A.data, "%swork", pd); SDL_free(pd); }
+        }
+    }
+#endif
     snprintf(A.fonts, sizeof A.fonts, "%sassets/fonts", base ? base : "");
     for (int i = 1; i + 1 < argc; i++) {
         if (!strcmp(argv[i], "--data")) SDL_strlcpy(A.data, argv[i + 1], sizeof A.data);

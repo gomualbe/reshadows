@@ -7,6 +7,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 GEN_DIR="${1:-$PWD/build/gen}"
+if ! ls "$GEN_DIR"/ts_*.c >/dev/null 2>&1; then
+    echo "no generated C in $GEN_DIR: running scripts/gen.sh"
+    scripts/gen.sh "$GEN_DIR"
+fi
 CC=clang CXX=clang++ cmake -S . -B build/lin -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DPSPRECOMP_REAL_THREADS=ON -DRS_GEN_DIR="$GEN_DIR"
 cmake --build build/lin --target reshadows

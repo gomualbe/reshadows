@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ReShadows
+Comment=Static recompilation of Tenchu: Shadow Assassins (PSP)
+Exec=reshadows
+Icon=reshadows
+Categories=Game;
+Terminal=false
