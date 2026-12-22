@@ -7,9 +7,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 GEN_DIR="${1:-$PWD/build/gen}"
-if ! ls "$GEN_DIR"/ts_*.c >/dev/null 2>&1; then
-    echo "no generated C in $GEN_DIR: running scripts/gen.sh"
+# Always regenerate: C left over from an older recompiler builds and runs, but plays wrongly.
+# Unchanged files keep their date, so nothing is recompiled for nothing.
+if [ -f original_assets/PSP_GAME_SYSDIR_BOOT.BIN ]; then
     scripts/gen.sh "$GEN_DIR"
+else
+    echo "original_assets/PSP_GAME_SYSDIR_BOOT.BIN is missing: cannot generate the game's C" >&2; exit 1
 fi
 CC=clang CXX=clang++ cmake -S . -B build/lin -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DPSPRECOMP_REAL_THREADS=ON -DRS_GEN_DIR="$GEN_DIR"

@@ -39,4 +39,8 @@
   and the ending movie. The game saves by itself; a fresh start reloads that save and mission 2 begins and gives control.
   Limits of this check: played on Windows with the GPU renderer, frozen between commands (`RS_LIVE`), in several sessions resumed
   from mid-mission saves. Not yet played in one sitting at normal speed, nor on a Steam Deck.
+- 2026-12-22 the user, on the Deck: always starts in front of an enemy. Every Linux package so far held C generated on 19 December
+  at 17:28, before the `vhtfm` and `vcst` fixes: `build-linux.sh` generated it only when missing. 239 of 614 files were old. The
+  earlier check of the Linux package only reached mission 2's pause menu, so it could not show this. Both packaging scripts now
+  always regenerate; Linux and Windows C are identical. A new game from the AppImage starts on the road, as on Windows.
 - Next: the user plays mission 1 on the Deck; then mission 2.

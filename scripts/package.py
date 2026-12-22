@@ -1,7 +1,8 @@
 """Assemble a release package, or check one for game data.
 
 Usage: python scripts/package.py [--build build/win] [--out dist]
-           Windows: writes dist/ReShadows-v<version>-Windows-x64/ and the .zip of it.
+           Windows: regenerates the game's C, builds, then writes
+           dist/ReShadows-v<version>-Windows-x64/ and the .zip of it.
        python scripts/package.py --check DIR_OR_ZIP
            Exits 1 if it holds game data. scripts/package-linux.sh runs this on its AppDir.
 Stdlib only.
@@ -10,6 +11,7 @@ import argparse
 import hashlib
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -89,6 +91,12 @@ def assemble(build, out):
     return target
 
 
+def rebuild(build):
+    """C left over from an older recompiler builds and runs, but plays wrongly: always make it again."""
+    subprocess.run(["cmd", "/c", str(REPO / "scripts" / "gen.cmd")], cwd=REPO, check=True)
+    subprocess.run(["cmd", "/c", str(REPO / "scripts" / "vsenv.cmd"), "cmake", "--build", str(build)], cwd=REPO, check=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", type=Path, default=REPO / "build" / "win")
@@ -99,6 +107,8 @@ def main():
     if args.version:
         print(version())
         return 0
+    if not args.check:
+        rebuild(args.build)
     target = args.check or assemble(args.build, args.out)
     bad = problems(target, game_hashes())
     print("\n".join(bad) if bad else f"clean: {target}")
