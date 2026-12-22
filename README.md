@@ -58,8 +58,10 @@ package.
 
 ## Credits
 
-See [CONTRIBUTORS.md](CONTRIBUTORS.md). ReShadows stands on
-[psprecomp](https://github.com/sp00nznet/psprecomp) (MIT) by sp00nznet.
+- [psprecomp](https://github.com/sp00nznet/psprecomp) (MIT) by sp00nznet and its
+  [contributors](third_party/psprecomp/CONTRIBUTORS.md): the PSP static recompiler and runtime.
+- [SDL](https://libsdl.org), [stb_truetype](https://github.com/nothings/stb), [Inter](https://rsms.me/inter/) and
+  [FFmpeg](https://ffmpeg.org).
 
 License: [MIT](LICENSE). Third-party licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Tenchu is a
 trademark of its owners; this project is not affiliated with or endorsed by them.
