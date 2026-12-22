@@ -33,6 +33,20 @@ static rs_pad_family last_family = RS_PAD_KEYBOARD;
 
 #define AXIS_PRESS 16000
 
+/* Steam's desktop layout types keys along with the pad: A also sends Enter, B Esc, the D-pad the arrows. Those echoes
+ * must not reach the game (Enter is START) nor turn the prompts into keyboard ones. Once a pad has been used, a key
+ * counts only if no pad control is held and none moved within ECHO_NS of it, before or after; that key then hands the
+ * game back to the keyboard, whose next keys act at once. */
+#define ECHO_NS (120 * SDL_NS_PER_MS)
+#define AXIS_TOUCHED 8000
+enum { KEY_UP, KEY_WAITING, KEY_DOWN, KEY_ECHO };
+static uint8_t key_st[SDL_SCANCODE_COUNT];
+static Uint64 key_at[SDL_SCANCODE_COUNT];
+static int pad_owner;                /* the pad was used last */
+static Uint64 pad_at;                /* last time one of its controls moved */
+static uint32_t pad_btns, pad_axes;  /* controls held, all pads together */
+static int key_new;                  /* key just accepted, for the remap screen */
+
 static rs_binding B(int code) { rs_binding b = {RS_BIND_BUTTON, (int16_t)code}; return b; }
 static rs_binding K(int code) { rs_binding b = {RS_BIND_KEY, (int16_t)code}; return b; }
 static rs_binding AP(int code) { rs_binding b = {RS_BIND_AXIS_POS, (int16_t)code}; return b; }
@@ -59,17 +73,27 @@ void rs_input_defaults(void) {
     binds[RS_ACT_STICK_RIGHT][0] = AP(SDL_GAMEPAD_AXIS_LEFTX); binds[RS_ACT_STICK_RIGHT][2] = K(SDL_SCANCODE_D);
 }
 
+static SDL_Gamepad *pad_open(SDL_JoystickID id) {
+    SDL_Gamepad *g = SDL_OpenGamepad(id);
+    if (g) fprintf(stderr, "pad: %s (%04X:%04X)\n", SDL_GetGamepadName(g) ? SDL_GetGamepadName(g) : "?", SDL_GetGamepadVendor(g), SDL_GetGamepadProduct(g));
+    return g;
+}
+
 void rs_input_init(void) {
     rs_input_defaults();
     int n = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
-    for (int i = 0; i < n && i < 8; i++) pads[i] = SDL_OpenGamepad(ids[i]);
+    for (int i = 0; i < n && i < 8; i++) pads[i] = pad_open(ids[i]);
     SDL_free(ids);
 }
 
 static rs_pad_family family_of(SDL_Gamepad *g) {
     if (!g) return RS_PAD_GENERIC;
-    if (SDL_GetGamepadVendor(g) == 0x28DE && SDL_GetGamepadProduct(g) == 0x1205) return RS_PAD_STEAMDECK;
+    if (SDL_GetGamepadVendor(g) == 0x28DE) {
+        const Uint16 p = SDL_GetGamepadProduct(g);
+        const char *deck = SDL_getenv("SteamDeck");
+        if (p == 0x1205 || (p == 0x11FF && deck && *deck == '1')) return RS_PAD_STEAMDECK;   /* 11FF: Steam's virtual pad */
+    }
     switch (SDL_GetGamepadType(g)) {
     case SDL_GAMEPAD_TYPE_XBOX360: case SDL_GAMEPAD_TYPE_XBOXONE: return RS_PAD_XBOX;
     case SDL_GAMEPAD_TYPE_PS3: case SDL_GAMEPAD_TYPE_PS4: case SDL_GAMEPAD_TYPE_PS5: return RS_PAD_PLAYSTATION;
@@ -81,31 +105,87 @@ static rs_pad_family family_of(SDL_Gamepad *g) {
     }
 }
 
+static void key_echo(int sc) {
+    static int told;
+    key_st[sc] = KEY_ECHO;
+    if (!told++) fprintf(stderr, "input: key %s ignored, it came with the pad\n", SDL_GetScancodeName((SDL_Scancode)sc));
+}
+
+static void pad_moved(Uint64 t, int pressed, SDL_JoystickID which) {
+    pad_at = t;
+    if (!pressed) return;
+    pad_owner = 1;
+    last_family = family_of(SDL_GetGamepadFromID(which));
+    for (int i = 0; i < SDL_SCANCODE_COUNT; i++)       /* the echo can come first */
+        if (key_st[i] == KEY_WAITING || (key_st[i] == KEY_DOWN && t < key_at[i] + ECHO_NS)) key_echo(i);
+}
+
+static void key_accept(int sc) {
+    key_st[sc] = KEY_DOWN;
+    pad_owner = 0;
+    last_family = RS_PAD_KEYBOARD;
+    key_new = sc;
+}
+
+void rs_input_settle(Uint64 now) {
+    for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
+        if (key_st[i] == KEY_WAITING && now >= key_at[i] + ECHO_NS) key_accept(i);
+}
+
+int rs_input_key_down(int scancode) {
+    return scancode > 0 && scancode < SDL_SCANCODE_COUNT && key_st[scancode] == KEY_DOWN;
+}
+
 void rs_input_event(const SDL_Event *e) {
+    const Uint64 t = e->common.timestamp;
     switch (e->type) {
     case SDL_EVENT_GAMEPAD_ADDED:
-        for (int i = 0; i < 8; i++) if (!pads[i]) { pads[i] = SDL_OpenGamepad(e->gdevice.which); break; }
+        for (int i = 0; i < 8; i++) if (!pads[i]) { pads[i] = pad_open(e->gdevice.which); break; }
         break;
     case SDL_EVENT_GAMEPAD_REMOVED:
         for (int i = 0; i < 8; i++)
             if (pads[i] && SDL_GetGamepadID(pads[i]) == e->gdevice.which) { SDL_CloseGamepad(pads[i]); pads[i] = NULL; }
+        pad_btns = pad_axes = 0;
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-        last_family = family_of(SDL_GetGamepadFromID(e->gbutton.which));
+        pad_btns |= 1u << (e->gbutton.button & 31);
+        pad_moved(t, 1, e->gbutton.which);
         break;
-    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-        if (e->gaxis.value > AXIS_PRESS || e->gaxis.value < -AXIS_PRESS)
-            last_family = family_of(SDL_GetGamepadFromID(e->gaxis.which));
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        pad_btns &= ~(1u << (e->gbutton.button & 31));
+        pad_moved(t, 0, e->gbutton.which);
         break;
-    case SDL_EVENT_KEY_DOWN:
-        last_family = RS_PAD_KEYBOARD;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+        const int v = e->gaxis.value < 0 ? -(int)e->gaxis.value : e->gaxis.value;
+        const uint32_t bit = 1u << (e->gaxis.axis & 31);
+        if (v > AXIS_TOUCHED || (pad_axes & bit)) pad_moved(t, v > AXIS_PRESS, e->gaxis.which);
+        if (v > AXIS_TOUCHED) pad_axes |= bit; else pad_axes &= ~bit;
         break;
+    }
+    case SDL_EVENT_KEY_DOWN: {
+        const int sc = e->key.scancode;
+        if (e->key.repeat || sc <= 0 || sc >= SDL_SCANCODE_COUNT) break;
+        key_at[sc] = t;
+        if (!pad_owner) key_accept(sc);
+        else if (pad_btns || pad_axes || t < pad_at + ECHO_NS) key_echo(sc);
+        else key_st[sc] = KEY_WAITING;
+        break;
+    }
+    case SDL_EVENT_KEY_UP: {
+        const int sc = e->key.scancode;
+        if (sc <= 0 || sc >= SDL_SCANCODE_COUNT) break;
+        /* A short tap still hands over to the keyboard, though the game does not see it. */
+        if (key_st[sc] == KEY_WAITING && t < pad_at + ECHO_NS) key_st[sc] = KEY_ECHO;
+        if (key_st[sc] == KEY_WAITING) key_accept(sc);
+        key_st[sc] = KEY_UP;
+        break;
+    }
     default: break;
     }
 }
 
-static int bind_value(rs_binding b, const bool *keys) {
-    if (b.kind == RS_BIND_KEY) return keys[b.code] ? 32767 : 0;
+static int bind_value(rs_binding b) {
+    if (b.kind == RS_BIND_KEY) return rs_input_key_down(b.code) ? 32767 : 0;
     int best = 0;
     for (int i = 0; i < 8; i++) {
         SDL_Gamepad *g = pads[i];
@@ -119,23 +199,23 @@ static int bind_value(rs_binding b, const bool *keys) {
     return best;
 }
 
-static int action_value(rs_action a, const bool *keys) {
+static int action_value(rs_action a) {
     int best = 0;
     for (int k = 0; k < RS_BINDS_PER_ACTION; k++) {
         if (binds[a][k].kind == RS_BIND_NONE) continue;
-        int v = bind_value(binds[a][k], keys);
+        int v = bind_value(binds[a][k]);
         if (v > best) best = v;
     }
     return best > 32767 ? 32767 : best;
 }
 
 void rs_input_poll(uint32_t *buttons, uint8_t *ax, uint8_t *ay) {
-    const bool *keys = SDL_GetKeyboardState(NULL);
+    rs_input_settle(SDL_GetTicksNS());
     uint32_t m = 0;
     for (int a = 0; a < RS_ACT_STICK_UP; a++)
-        if (action_value((rs_action)a, keys) > AXIS_PRESS) m |= act_bits[a];
-    int x = action_value(RS_ACT_STICK_RIGHT, keys) - action_value(RS_ACT_STICK_LEFT, keys);
-    int y = action_value(RS_ACT_STICK_DOWN, keys) - action_value(RS_ACT_STICK_UP, keys);
+        if (action_value((rs_action)a) > AXIS_PRESS) m |= act_bits[a];
+    int x = action_value(RS_ACT_STICK_RIGHT) - action_value(RS_ACT_STICK_LEFT);
+    int y = action_value(RS_ACT_STICK_DOWN) - action_value(RS_ACT_STICK_UP);
     *buttons = m;
     *ax = (uint8_t)(128 + x * 127 / 32767);
     *ay = (uint8_t)(128 + y * 127 / 32767);
@@ -208,8 +288,15 @@ int rs_input_capture(const SDL_Event *e, rs_binding *out) {
         *out = e->gaxis.value > 0 ? AP(e->gaxis.axis) : AN(e->gaxis.axis);
         return 1;
     }
-    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) { *out = K(e->key.scancode); return 1; }
     return 0;
+}
+
+int rs_input_capture_key(rs_binding *out) {
+    rs_input_settle(SDL_GetTicksNS());
+    if (!key_new) return 0;
+    *out = K(key_new);
+    key_new = 0;
+    return 1;
 }
 
 int rs_input_save(const char *path) {

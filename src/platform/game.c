@@ -112,9 +112,16 @@ static int SDLCALL boot_thread(void *unused) {
 
 /* ---- audio ---------------------------------------------------------------
  * One SDL stream per PSP audio channel, all bound to the default device, which
- * mixes them. The game's blocking output already paces itself on the host
- * clock; the queue cap only keeps drift from growing into latency. */
+ * mixes them. The game's blocking output paces itself on the host clock, never
+ * more than two buffers ahead, which one late frame uses up. So a stream that
+ * starts or has run dry gets AUDIO_LEAD ms of silence first; the queue cap only
+ * keeps drift from growing into latency. */
 #define RS_AUDIO_CH 8
+#define AUDIO_LEAD 60
+#define AUDIO_MAX 250
+#define AUDIO_BYTES(ms) (44100 * (ms) / 1000 * 4)          /* stereo s16 */
+static Uint64 g_aput[RS_AUDIO_CH];     /* when each channel last got samples */
+static SDL_AtomicInt g_agaps;          /* times a playing channel ran dry */
 static SDL_AudioStream *g_astream[RS_AUDIO_CH];
 static float g_volume = 1.0f;
 
@@ -123,8 +130,19 @@ static FILE *g_adump;    /* RS_AUDIO_DUMP=file: raw s16 stereo, channel byte fir
 static void audio_sink(int ch, const int16_t *stereo, uint32_t frames) {
     if (g_adump) { uint8_t c = (uint8_t)ch; uint32_t n = frames; fwrite(&c, 1, 1, g_adump); fwrite(&n, 4, 1, g_adump); fwrite(stereo, 4, frames, g_adump); }
     if (ch < 0 || ch >= RS_AUDIO_CH || !g_astream[ch]) return;
-    const int cap = 44100 * 4 / 5;                     /* 200 ms of stereo s16 */
-    if (SDL_GetAudioStreamQueued(g_astream[ch]) > cap) SDL_ClearAudioStream(g_astream[ch]);
+    const int queued = SDL_GetAudioStreamQueued(g_astream[ch]);
+    const Uint64 now = SDL_GetTicks();
+    if (queued > AUDIO_BYTES(AUDIO_MAX)) SDL_ClearAudioStream(g_astream[ch]);
+    if (queued <= 0) {
+        static const int16_t silence[AUDIO_BYTES(AUDIO_LEAD) / 2];
+        if (g_aput[ch] && now - g_aput[ch] < 500) {
+            const int n = SDL_AddAtomicInt(&g_agaps, 1) + 1;
+            if (n == 1 || n == 10 || n == 100 || n == 1000)
+                fprintf(stderr, "audio: channel %d ran dry (%d so far, %u ms after its last samples)\n", ch, n, (unsigned)(now - g_aput[ch]));
+        }
+        SDL_PutAudioStreamData(g_astream[ch], silence, sizeof silence);
+    }
+    g_aput[ch] = now;
     SDL_PutAudioStreamData(g_astream[ch], stereo, (int)(frames * 4));
 }
 
@@ -226,6 +244,66 @@ static int prompt_symbol(const uint32_t *px, int box[4]) {
     return found;
 }
 
+/* ---- button names in the texts ----------------------------------------------
+ * The guide's sentences name a button with one character: "Press the × button". The texts are UTF-16, read once in one
+ * block that stays where it is, so each of those characters is remembered and rewritten when the labels change. A label
+ * longer than one character ("R4") does not fit: the PSP symbol stays. */
+#define TEXT_SYMS 1024
+static const uint16_t TEXT_CH[4] = { 0x00D7, 0x25CB, 0x25A1, 0x25B3 };   /* in SYM_ order: × ○ □ △ */
+static struct { uint32_t addr; uint16_t now; uint8_t sym; } g_tsym[TEXT_SYMS];
+static int g_tsym_n;
+
+static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+static uint16_t text_label(int sym) {      /* with g_pmx held */
+    const char *l = g_plabel[sym];
+    return l[0] > 0x20 && !l[1] ? (uint16_t)l[0] : TEXT_CH[sym];
+}
+static int text_sym(uint16_t c) { for (int i = 0; i < 4; i++) if (c == TEXT_CH[i]) return i; return -1; }
+static int is_text(uint16_t c) { return (c >= 0x20 && c < 0x250) || c == '\n' || c == 0x2019 || text_sym(c) >= 0; }
+
+/* Up to 4 characters on one side, as far as the end of the string: how many, or -1 if they are not text. */
+static int text_side(const uint8_t *d, uint32_t n, uint32_t i, int step) {
+    int k = 0;
+    for (int64_t j = (int64_t)i + step; k < 4 && j >= 0 && j + 1 < (int64_t)n; j += step, k++) {
+        const uint16_t c = rd16(d + j);
+        if (!c) break;
+        if (!is_text(c)) return -1;
+    }
+    return k;
+}
+
+static void text_read(uint32_t addr, uint8_t *d, uint32_t n) {
+    if (addr & 1) return;
+    SDL_LockMutex(g_pmx);
+    int kept = 0;                                         /* what this block overwrites is gone */
+    for (int i = 0; i < g_tsym_n; i++) if (g_tsym[i].addr < addr || g_tsym[i].addr >= addr + n) g_tsym[kept++] = g_tsym[i];
+    g_tsym_n = kept;
+    for (uint32_t i = 0; i + 1 < n && g_tsym_n < TEXT_SYMS; i += 2) {
+        const int s = text_sym(rd16(d + i));
+        if (s < 0) continue;
+        const int l = text_side(d, n, i, -2), r = text_side(d, n, i, 2);
+        if (l < 0 || r < 0 || l + r < 4) continue;
+        const uint16_t c = text_label(s);
+        g_tsym[g_tsym_n].addr = addr + i; g_tsym[g_tsym_n].sym = (uint8_t)s; g_tsym[g_tsym_n].now = c;
+        g_tsym_n++;
+    }
+    for (int i = kept; i < g_tsym_n; i++) {               /* after the search, which looks at the original characters */
+        const uint32_t o = g_tsym[i].addr - addr;
+        d[o] = (uint8_t)g_tsym[i].now; d[o + 1] = (uint8_t)(g_tsym[i].now >> 8);
+    }
+    SDL_UnlockMutex(g_pmx);
+}
+
+static void text_relabel(void) {           /* with g_pmx held */
+    for (int i = 0; i < g_tsym_n; i++) {
+        uint8_t *p = psp_mem_ptr(g_tsym[i].addr, 2);
+        const uint16_t c = text_label(g_tsym[i].sym);
+        if (!p || rd16(p) != g_tsym[i].now) continue;     /* the memory holds something else now */
+        p[0] = (uint8_t)c; p[1] = (uint8_t)(c >> 8);
+        g_tsym[i].now = c;
+    }
+}
+
 /* Runs on the GE thread, once per texture until the labels change. */
 static const uint32_t *prompt_override(uint32_t hash, int w, int h, const uint32_t *orig) {
     const int sym = prompt_sym(hash);
@@ -310,6 +388,7 @@ void rs_game_set_prompts(const char *const labels[7], const char *font_path) {
         if (SDL_strcmp(g_plabel[i], l) != 0) { SDL_strlcpy(g_plabel[i], l, sizeof g_plabel[i]); changed = 1; }
     }
     if (font_path && SDL_strcmp(g_pfont, font_path) != 0) { SDL_strlcpy(g_pfont, font_path, sizeof g_pfont); changed = 1; }
+    if (changed) text_relabel();
     SDL_UnlockMutex(g_pmx);
     if (changed) {
         g_pcache_n = 0;   /* the GE thread re-asks after the hook is set again */
@@ -320,6 +399,8 @@ void rs_game_set_prompts(const char *const labels[7], const char *font_path) {
 static void gl_setup(void);
 int rs_game_start(const char *data) {
     if (SDL_GetAtomicInt(&g_running)) return 0;
+    if (!g_pmx) g_pmx = SDL_CreateMutex();
+    psp_io_set_read_hook(text_read);
     audio_open();
     rs_atrac_ffmpeg_init(data);
     rs_mpeg_ffmpeg_init(data);
@@ -341,6 +422,7 @@ void rs_game_debug_dump(void) {
     fprintf(stderr, "--- HLE call counts ---\n");
     psp_hle_dump_counts(stderr, 40);
     psp_hle_dump_recent(stderr);
+    fprintf(stderr, "audio gaps %d\n", SDL_GetAtomicInt(&g_agaps));
     fprintf(stderr, "vblanks %llu\n", (unsigned long long)psp_display_vblanks());
     psp_ge_profile_dump(stderr);
 }

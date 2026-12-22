@@ -33,4 +33,5 @@ jobs:
       - name: Launcher
         run: |
           cmake -S . -B build/app -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/app --config Release --parallel --target reshadows
+          cmake --build build/app --config Release --parallel --target reshadows test_input
+          ctest --test-dir build/app -C Release --output-on-failure -R "^input$"

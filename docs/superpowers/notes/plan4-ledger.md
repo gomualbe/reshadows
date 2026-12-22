@@ -43,4 +43,12 @@
   at 17:28, before the `vhtfm` and `vcst` fixes: `build-linux.sh` generated it only when missing. 239 of 614 files were old. The
   earlier check of the Linux package only reached mission 2's pause menu, so it could not show this. Both packaging scripts now
   always regenerate; Linux and Windows C are identical. A new game from the AppImage starts on the road, as on Windows.
+- 2026-12-22 the user, on the Deck, second try: mission 1 starts well, but A also opens the game's menu, some buttons cannot be
+  told, no sword, sound a little crackly.
+  - A: Steam's desktop layout types Enter with A, and Enter is START. The same key made the prompts switch to keyboard letters.
+    `input.c` now tells echoes from real keys by timing (test: `tests/test_input.c`). Not yet confirmed on the Deck.
+  - Texts: the guide's sentences are UTF-16 in `volume.dat`, loaded once and never moved; their × ○ □ △ now follow the controller.
+  - Sound: the game queues at most two buffers, and time lost was never made up. 55 s of play in WSL with a dummy device: a
+    playing channel ran dry 150 times (252 on two cores), now 1 to 3. The log says when it happens. Costs 60 ms of delay.
+  - Sword: as in the original from power-on. Rikimaru finds it in the second area (ruling above).
 - Next: the user plays mission 1 on the Deck; then mission 2.

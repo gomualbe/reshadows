@@ -232,6 +232,9 @@ static void hle_Close(void) {
     psp_ret(0);
 }
 
+static psp_io_read_hook g_read_hook;
+void psp_io_set_read_hook(psp_io_read_hook hook) { g_read_hook = hook; }
+
 static void hle_Read(void) {
     io_file *h = fd_arg();
     uint32_t dst = psp_arg(1), size = psp_arg(2);
@@ -245,6 +248,7 @@ static void hle_Read(void) {
     if (!tmp) { psp_ret(0x80020190); return; }
 
     size_t got = fread(tmp, 1, size, h->f);
+    if (got && g_read_hook) g_read_hook(dst, tmp, (uint32_t)got);
     if (got && psp_mem_write_block(dst, tmp, (uint32_t)got) != 0) {
         /* Fall back to byte-at-a-time so a partially mapped destination still
          * gets what fits, and the bad-access counter records the rest. */

@@ -1062,6 +1062,12 @@ static void bind_capture(rs_binding b) {
 
 /* Holding B long enough binds it (a quick tap cancels). */
 static void capture_tick(void) {
+    rs_binding k;
+    const int key = rs_input_capture_key(&k);     /* always taken, so the key that opened the screen is not bound */
+    if (key && A.scr == SCR_CAPTURE && A.now - A.cap_t0 >= 250) {
+        if (k.code == SDL_SCANCODE_ESCAPE) cancel_capture(); else bind_capture(k);
+        return;
+    }
     if (A.scr == SCR_CAPTURE && A.cap_hold && A.now - A.cap_hold >= 700)
         bind_capture((rs_binding){RS_BIND_BUTTON, SDL_GAMEPAD_BUTTON_EAST});
 }
@@ -1069,7 +1075,6 @@ static void capture_tick(void) {
 /* Remap capture: raw events decide the new binding. */
 static void capture_event(const SDL_Event *e) {
     if (A.now - A.cap_t0 < 250) return;           /* ignore the press that opened it and its mirrors */
-    if (e->type == SDL_EVENT_KEY_DOWN && e->key.scancode == SDL_SCANCODE_ESCAPE) { cancel_capture(); return; }
     if (!ui_in_pad_ok(e)) return;
     if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e->gbutton.button == SDL_GAMEPAD_BUTTON_EAST) {
         if (!A.cap_hold) A.cap_hold = A.now;       /* B cancels on a tap, binds on a hold */
@@ -1263,8 +1268,11 @@ int main(int argc, char **argv) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) run = 0;
+            const ui_dev dev0 = ui_in_device();
             rs_input_event(&e);
             ui_in_event(&e, A.now);
+            if (e.type == SDL_EVENT_KEY_DOWN && dev0 == UI_DEV_PAD && !rs_input_key_down(e.key.scancode))
+                ui_in_set_device(UI_DEV_PAD);     /* an echo of the pad does not change the button names */
             if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11)
             { S.fullscreen = !(SDL_GetWindowFlags(A.win) & SDL_WINDOW_FULLSCREEN);
                 SDL_SetWindowFullscreen(A.win, S.fullscreen != 0); settings_save(); }

@@ -100,3 +100,9 @@ if(RS_FFMPEG_DIR AND EXISTS "${RS_FFMPEG_DIR}/include/libavcodec/avcodec.h")
 else()
     message(STATUS "ReShadows: no FFmpeg found -- music will be silent")
 endif()
+
+# cmake --build <dir> --target test_input && ctest --test-dir <dir>
+enable_testing()
+add_executable(test_input EXCLUDE_FROM_ALL tests/test_input.c src/platform/input.c)
+target_link_libraries(test_input PRIVATE SDL3::SDL3-static)
+add_test(NAME input COMMAND test_input)

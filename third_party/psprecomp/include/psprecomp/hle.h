@@ -188,6 +188,10 @@ void psp_ge_set_async(int on);
 typedef const uint32_t *(*psp_tex_override_fn)(uint32_t hash, int w, int h, const uint32_t *orig);
 void psp_ge_set_tex_override(psp_tex_override_fn fn);
 uint64_t psp_io_bytes_read(void);
+/* Called on the guest thread with every block a file read returned, before it reaches guest memory at `addr`.
+ * The host may change the bytes (translations, button names). */
+typedef void (*psp_io_read_hook)(uint32_t addr, uint8_t *data, uint32_t size);
+void psp_io_set_read_hook(psp_io_read_hook hook);
 
 void psp_misc_init(void);
 void psp_misc_register(void);

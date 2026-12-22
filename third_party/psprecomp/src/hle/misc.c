@@ -305,6 +305,7 @@ static uint64_t host_now_us(void) {
     return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
 }
 static uint64_t g_audio_due_us[AUDIO_CHANNELS];
+#define AUDIO_CATCH_UP_US 150000u
 #endif
 
 static void output_blocking(uint32_t ch, uint32_t lvol, uint32_t rvol, uint32_t buf) {
@@ -317,7 +318,9 @@ static void output_blocking(uint32_t ch, uint32_t lvol, uint32_t rvol, uint32_t 
 #if PSPRECOMP_REAL_THREADS
     if (ch < AUDIO_CHANNELS) {
         uint64_t now = host_now_us();
-        if (g_audio_due_us[ch] < now) g_audio_due_us[ch] = now;   /* underrun */
+        /* Late by a frame or two: catch up without waiting, so the host's queue gets back what it played
+         * meanwhile. Only a longer stop (a load, a pause) starts the clock anew. */
+        if (g_audio_due_us[ch] + AUDIO_CATCH_UP_US < now) g_audio_due_us[ch] = now;
         g_audio_due_us[ch] += play_us;
         while (host_now_us() + play_us < g_audio_due_us[ch]) psp_threadman_yield();
     }

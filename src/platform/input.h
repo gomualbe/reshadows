@@ -32,6 +32,10 @@ int  rs_input_save(const char *path);
 /* Feed every SDL event here (hot-plug, last-used device tracking). */
 void rs_input_event(const SDL_Event *e);
 
+/* Accept the keys that waited to be told from echoes of the pad (see input.c). Polling does it too. */
+void rs_input_settle(Uint64 now);
+int  rs_input_key_down(int scancode);             /* held, and not an echo of the pad */
+
 /* Current PSP state: sceCtrl button mask and analog stick (0..255, 128 centre). */
 void rs_input_poll(uint32_t *buttons, uint8_t *ax, uint8_t *ay);
 
@@ -42,8 +46,10 @@ const char *rs_family_name(rs_pad_family f);
 /* Name of a binding as printed on the active controller (e.g. "RB" / "R1" / "R"). */
 const char *rs_binding_label(rs_binding b, rs_pad_family f);
 
-/* Turn an event into a binding while the remap screen is listening.
+/* Turn a pad event into a binding while the remap screen is listening.
  * Returns 1 and fills *out when the event is a usable press. */
 int rs_input_capture(const SDL_Event *e, rs_binding *out);
+/* The same for the keyboard, once per frame: the last key accepted since the previous call. */
+int rs_input_capture_key(rs_binding *out);
 
 #endif
