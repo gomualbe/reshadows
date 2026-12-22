@@ -59,9 +59,9 @@ ReShadows is free. If you like it, you can support it at https://ko-fi.com/gomua
 
 CREDITS AND LEGAL
 Built on psprecomp by sp00nznet (MIT). ReShadows is under the MIT license: see LICENSE.txt. Other licenses are
-in THIRD_PARTY_NOTICES.txt. The program contains the
-game's code translated for PC; its pictures, sounds, movies and levels are not included and come from your copy. Tenchu is a trademark of its owners; this project is not
-affiliated with or endorsed by them.
+in THIRD_PARTY_NOTICES.txt. The program contains the game's code translated for PC; its pictures, sounds,
+movies and levels are not included and come from your copy. Tenchu is a trademark of its owners; this project
+is not affiliated with or endorsed by them.
 
 IN ITALIANO
 Serve la tua copia europea del gioco (ULES01237) in formato .iso. Apri ReShadows, scegli "Gioca" e seleziona la
