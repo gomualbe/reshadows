@@ -64,4 +64,8 @@
   - Ruling: the library needs unwind tables on Windows. A guest thread ends with `longjmp`, which walks the frames there, and
     `-ffreestanding` drops the tables: the game closed with 0xC00000FF at the title.
   - Not measured yet: the time on a real Deck.
+  - The final packages were tried from a fresh folder on Windows (only System32 on the PATH) and on Ubuntu: setup from the ISO,
+    then the start of mission 1.
+  - Open: the toolkit test `hle` failed once in nine runs ("a sleep nothing wakes returns after its tick"). It gives the other
+    thread 1 ms, which a busy PC can exceed. The threading code was not changed here.
 - Earlier plan: the user plays mission 1 on the Deck; then mission 2.
