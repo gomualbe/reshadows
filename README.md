@@ -21,8 +21,7 @@ Bring your own copy of the game, open the launcher, and play.
 - **Button prompts that match your pad**: Xbox, PlayStation, Nintendo, Steam Deck or keyboard.
 - **Sharper 3D**: higher internal resolution and widescreen (16:9, 21:9) with the GPU renderer.
 - **The launcher works with everything**: pad, keyboard, mouse, trackpad and touch.
-- The game's five languages: English, French, German, Spanish, Italian. The launcher's own menus are in
-  Italian for now.
+- **Five languages**, for the launcher and the game: English, French, German, Spanish, Italian.
 
 You need your own dump of the **European** UMD (**ULES01237**) as an `.iso`. No game data is included, and no
 other region works.

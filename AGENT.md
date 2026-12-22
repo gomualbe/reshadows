@@ -23,6 +23,8 @@ Project documents: `docs/superpowers/` (specs, plans, notes). Read `notes/plan4-
   labels follow the pad family (Xbox / PlayStation / Nintendo / Steam Deck incl. L4 L5 R4 R5).
 - game.c: loads the relocated image, runs the game on a "psp-boot" thread; frames via
   psp_display_read, input via psp_ctrl_set. The toolkit's Win32 window is no longer used.
+- Playing step by step: `RS_LIVE=<dir>` freezes the game between commands (see `rs_game_live` in game.c).
+- Launcher texts are written in Italian in the code and translated in i18n.c; `tests/test_i18n.py` finds missing ones.
 - rs_user_dir() (game.c) is the one place that decides where settings, controls, saves and the log go:
   the per-user folder, or `<RECOMPLAUNCHER_DATA>/user/` under RecompLauncher. Never write anywhere else.
 - `--prepare ISO --data DIR` is RecompLauncher's setup step: `progress` and `wrong-input` lines on stdout.

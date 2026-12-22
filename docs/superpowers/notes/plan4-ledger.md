@@ -18,4 +18,11 @@
 - 2026-12-22 README, supporters, contributors, RecompLauncher manifest and packages. All user files now follow
   `RECOMPLAUNCHER_DATA`. The Windows program no longer needs the Visual C++ redistributable. From the unpacked zip, in a
   path with spaces and accents, the manifest's setup and play commands work; RecompLauncher itself was not used.
-- Next: task 2 after the second guard. Being detected has not been tried. The user's test on the Steam Deck is still open.
+- 2026-12-22 the pause menu did not stop the game: guest threads kept running behind it. `psp_threadman_pause` now holds them
+  and the guest clock. Checked in the middle of a movie.
+- 2026-12-22 `RS_LIVE` step mode: the game stays frozen between commands, so mission 1 can be played move by move.
+- 2026-12-22 being detected works as designed: alert, escape in smoke, torn clothes and restart of the area; the second time
+  death, "mission failed" and retry. Hiding in time and the guard searching the bush work too. The straight edges in the smoke
+  are its flat sprites cutting the ground, not a renderer fault.
+- 2026-12-22 the launcher speaks the game's five languages. One setting for both; the first start follows the system's language.
+- Next: task 2 from the second lantern of the second area. The user tests once the mission can be finished.

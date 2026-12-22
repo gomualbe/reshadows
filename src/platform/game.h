@@ -23,6 +23,9 @@ int  rs_game_width(void);
 /* Renderer for the next game start: gpu = 0 software / 1 OpenGL, scale = internal resolution multiplier (GPU only). */
 void rs_game_set_renderer(int gpu, int scale, int aspect);   /* aspect: 0 original, 1 16:9, 2 21:9 */
 int  rs_game_frame(uint32_t *pixels);
+void rs_game_pause(int on);         /* freezes the game at its next frame; menus are over it */
+/* RS_LIVE=<dir>: play step by step (test aid, see game.c). 1 and a path when a screenshot is due. */
+int  rs_game_live(char *shot, size_t n);
 void rs_game_input(uint32_t buttons, uint8_t ax, uint8_t ay);
 void rs_game_set_volume(float v);   /* 0..1, takes effect at once */
 /* In-game button prompts: the label to draw in place of the PSP cross,

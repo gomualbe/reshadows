@@ -672,10 +672,39 @@ static void pace_frame(void) {
 #endif
 }
 
+/* The thread that reaches its vblank wait stops here still holding the CPU, so
+ * no other guest thread can run either: that is the pause. */
+#if PSPRECOMP_REAL_THREADS
+static host_mutex g_pause_m = HOST_MUTEX_INIT;
+static host_cond  g_pause_cv = HOST_COND_INIT;
+static int        g_paused;
+#endif
+void psp_threadman_pause(int on) {
+#if PSPRECOMP_REAL_THREADS
+    host_mutex_lock(&g_pause_m);
+    g_paused = on;
+    host_cond_broadcast(&g_pause_cv);
+    host_mutex_unlock(&g_pause_m);
+#else
+    (void)on;
+#endif
+}
+
+static void pause_point(void) {
+#if PSPRECOMP_REAL_THREADS
+    int held = 0;
+    host_mutex_lock(&g_pause_m);
+    while (g_paused) { held = 1; host_cond_wait(&g_pause_cv, &g_pause_m); }
+    host_mutex_unlock(&g_pause_m);
+    if (held) g_pace_last = host_deadline_us();
+#endif
+}
+
 void psp_threadman_frame_wait(void) {
     deliver_tick();
     park_for(W_DELAY, g_pacing ? TICK_US : FRAME_US);   /* paced: the clock is the host's */
     if (g_pacing) pace_frame();
+    pause_point();
 }
 
 uint64_t psp_threadman_switches(void) { return g_switches; }

@@ -173,6 +173,8 @@ void psp_savedata_set_root(const char *root);
 void psp_utility_set_language(int lang);
 /* Texture magnification: 0 as the game asks, 1 always bilinear, 2 always nearest. */
 void psp_ge_set_texture_filter(int mode);
+/* Debug: log every primitive of the next `vblanks` vblanks, as PSPRECOMP_TRACE_GE does for one frame. */
+void psp_ge_trace_next(int vblanks);
 /* Run display lists on a GE host thread beside the CPU (real threads only).
  * Call before the first list. */
 void psp_ge_set_async(int on);
@@ -228,6 +230,9 @@ void psp_threadman_frame_wait(void);
 /* Hold vblank waits to real time (59.94 Hz). Off by default: tests and
  * bring-up runs want the guest as fast as it will go. */
 void psp_threadman_set_pacing(int on);
+/* Freeze the whole guest at its next vblank wait, and let it go on. Callable
+ * from any host thread. No guest time passes while frozen. */
+void psp_threadman_pause(int on);
 
 /* sceAtrac3plus decoding is delegated to the host. `head` is the start of the
  * track's RIFF header (enough to identify it); fill `n` frames of `channels`

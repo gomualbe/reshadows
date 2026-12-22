@@ -1,4 +1,5 @@
 #include "text.h"
+#include "i18n.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -66,6 +67,7 @@ static int next_cp(const char **s) {
 
 static float run(rs_font *f, float x, float y, const char *s, SDL_Color c, int draw) {
     float cx = x, cy = y + f->ascent;
+    s = rs_tr(s);
     if (draw) SDL_SetTextureColorMod(f->tex, c.r, c.g, c.b), SDL_SetTextureAlphaMod(f->tex, c.a);
     while (*s) {
         int cp = next_cp(&s);

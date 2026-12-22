@@ -402,9 +402,8 @@ static uint32_t button_mask(const char *n) {
     return 0;
 }
 
-static void script_load(void) {
+static void script_read(const char *path) {
     g_script_n = 0;
-    const char *path = getenv("RS_INPUT_SCRIPT");
     FILE *f = path ? fopen(path, "r") : NULL;
     if (!f) return;
     char line[128];
@@ -432,20 +431,74 @@ static void script_load(void) {
     fclose(f);
 }
 
+void rs_game_pause(int on) {
+    static int was;
+    if (on != was) psp_threadman_pause(was = on);
+}
+
+/* RS_LIVE=<dir>: the game waits, frozen, for <dir>/cmd.txt: "RUN <frames> [shot every]", optionally
+ * "TRACE <vblanks>" (logs the drawing), and input lines as in RS_INPUT_SCRIPT, whose frame numbers
+ * count from this step. It runs that long, writes
+ * <dir>/s_<frame>.bmp shots (always one at the end), then <dir>/done.txt, and freezes again. */
+static unsigned g_in_frame;
+int rs_game_live(char *shot, size_t n) {
+    static const char *dir;
+    static unsigned left, every, ran;
+    static int ending;
+    if (!dir) { dir = getenv("RS_LIVE"); if (!dir) dir = ""; }
+    if (!*dir || !rs_game_running()) return 0;
+    char p[600];
+    if (left) {
+        ran++;
+        const int due = --left == 0 || (every && ran % every == 0);
+        if (left == 0) { rs_game_pause(1); ending = 3; }   /* let the last frame reach the screen first */
+        else if (due) { SDL_snprintf(shot, n, "%s/s_%05u.bmp", dir, ran); return 1; }
+        return 0;
+    }
+    if (ending) {
+        if (--ending == 1) { SDL_snprintf(shot, n, "%s/s_%05u.bmp", dir, ran); return 1; }
+        if (ending == 0) {
+            SDL_snprintf(p, sizeof p, "%s/done.txt", dir);
+            FILE *f = fopen(p, "w");
+            if (f) { fprintf(f, "%u\n", g_in_frame); fclose(f); }
+        }
+        return 0;
+    }
+    rs_game_pause(1);
+    SDL_snprintf(p, sizeof p, "%s/cmd.txt", dir);
+    FILE *f = fopen(p, "r");
+    if (!f) return 0;
+    char line[128];
+    unsigned run = 0;
+    every = 0;
+    while (fgets(line, sizeof line, f)) {
+        int k;
+        sscanf(line, "RUN %u %u", &run, &every);
+        if (sscanf(line, "TRACE %d", &k) == 1) psp_ge_trace_next(k);   /* log that many vblanks of drawing */
+    }
+    fclose(f);
+    script_read(p);
+    remove(p);
+    for (int i = 0; i < g_script_n; i++) g_script[i].at += g_in_frame;
+    left = run; ran = 0;
+    if (left) rs_game_pause(0);
+    return 0;
+}
+
 void rs_game_input(uint32_t b, uint8_t ax, uint8_t ay) {
     static int auto_on = -1;
-    static unsigned n, frame;
+    static unsigned n;
     if (auto_on < 0) auto_on = getenv("RS_AUTOPRESS") != NULL;
-    if (g_script_n < 0) script_load();
+    if (g_script_n < 0) script_read(getenv("RS_INPUT_SCRIPT"));
     /* RS_SHOT_GUEST: script time is guest frames (x2: scripts are written in 60 Hz host frames),
      * so two renderers see the same input on the same game frame. */
-    const unsigned now = psp_display_shot_every() ? psp_display_guest_frames() * 2u : frame;
+    const unsigned now = psp_display_shot_every() ? psp_display_guest_frames() * 2u : g_in_frame;
     for (int i = 0; i < g_script_n; i++)
         if (now >= g_script[i].at && now < g_script[i].at + g_script[i].len) {
             b |= g_script[i].mask;
             if (g_script[i].ax >= 0) { ax = (uint8_t)g_script[i].ax; ay = (uint8_t)g_script[i].ay; }
         }
-    frame++;
+    g_in_frame++;
     {   /* RS_DUMP_GUEST=a,b,c: write RAM to RS_DUMP_PREFIX<n>.bin at those guest frames (debug) */
         static const char *dl; static unsigned last;
         if (!dl) dl = getenv("RS_DUMP_GUEST") ? getenv("RS_DUMP_GUEST") : "";

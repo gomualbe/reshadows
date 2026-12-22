@@ -47,7 +47,7 @@ else()
 endif()
 
 add_executable(reshadows WIN32
-    src/platform/app.c src/platform/uinput.c src/platform/uiscript.c src/platform/game.c src/platform/input.c src/platform/text.c
+    src/platform/app.c src/platform/uinput.c src/platform/uiscript.c src/platform/game.c src/platform/input.c src/platform/text.c src/platform/i18n.c
     src/platform/prepare.c
     # psprecomp's ISO9660 and PRX relocation, for preparing from the player's ISO
     third_party/psprecomp/tools/allegrexrecomp/container.c

@@ -31,6 +31,7 @@
 #endif
 
 #include "game.h"
+#include "i18n.h"
 #include "prepare.h"
 #include "input.h"
 #include "text.h"
@@ -125,7 +126,7 @@ static const char *const V_REND[] = {"Software", "GPU (OpenGL)"};
 static const char *const V_RES[] = {"1x (480x272)", "2x (960x544)", "3x (1440x816)", "4x (1920x1088)"};
 static const char *const V_ASP[] = {"Originale (480:272)", "16:9", "21:9"};
 static const char *const V_LANG[] = {"English", "Français", "Deutsch", "Español", "Italiano"};
-static const int LANG_ID[] = {1, 2, 4, 3, 5};   /* PSP_SYSTEMPARAM language ids */
+static const int LANG_ID[] = {1, 2, 4, 3, 5};   /* PSP_SYSTEMPARAM language ids; same order as rs_lang */
 static const char *const V_VOL[] = {"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"};
 
 static struct { int fullscreen, smooth, texf, lang, volume, gpu, res, aspect; } S = {1, 1, 0, 4, 10, 1, 0, 0};   /* the GPU renderer is the default */
@@ -140,7 +141,7 @@ static const setting SETTINGS[] = {
     {"renderer", "Rendering", "Software o scheda grafica (OpenGL).", V_REND, 2, &S.gpu, 0, 0, 1, 0},
     {"resolution", "Risoluzione interna", "Solo con la scheda grafica: più alta è, più nitido è il 3D.", V_RES, 4, &S.res, 0, 0, 1, 0},
     {"format", "Formato", "Schermo largo (solo con la scheda grafica): l'immagine 3D si allarga, i menu restano centrati.", V_ASP, 3, &S.aspect, 0, 0, 1, 0},
-    {"language", "Lingua del gioco", "Testi e voci del gioco.", V_LANG, 5, &S.lang, 1, 1, 1, 0},
+    {"language", "Lingua", "Dei menu di ReShadows, subito, e del gioco.", V_LANG, 5, &S.lang, 1, 1, 1, 0},
     {"volume", "Volume", "Volume generale del gioco.", V_VOL, 11, &S.volume, 1, 0, 0, 1},
 };
 #define SETTINGS_N ((int)(sizeof SETTINGS / sizeof SETTINGS[0]))
@@ -163,7 +164,7 @@ static void update_prompts(void) {
             for (int k = 0; k < RS_BINDS_PER_ACTION; k++) {
                 const int key = b[k].kind == RS_BIND_KEY;
                 if (b[k].kind == RS_BIND_NONE || key != (f == RS_PAD_KEYBOARD)) continue;
-                const char *l = rs_binding_label(b[k], f);
+                const char *l = rs_tr(rs_binding_label(b[k], f));
                 const size_t n = l ? SDL_strlen(l) : 99;
                 if (n <= (i == 4 ? 7u : 3u)) {        /* the START pill is wider */
                     for (size_t c = 0; c <= n; c++) up[i][c] = i == 4 ? (char)SDL_toupper((unsigned char)l[c]) : l[c];
@@ -182,6 +183,7 @@ static void settings_apply(void) {
     if (A.frame) SDL_SetTextureScaleMode(A.frame, S.smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
     psp_ge_set_texture_filter(S.texf);
     psp_utility_set_language(LANG_ID[S.lang]);
+    rs_i18n_set(S.lang);
     rs_game_set_volume((float)S.volume / 10.0f);
     rs_game_set_renderer(S.gpu, S.res + 1, S.aspect);
 }
@@ -211,6 +213,7 @@ static int on_steam_deck(void) {
 }
 
 static void settings_load(void) {
+    S.lang = rs_i18n_system();
     if (on_steam_deck()) S.res = 2;   /* 16:10 is narrower than 480:272: the original format already fills the width */
     FILE *f = fopen(A.settings, "r");
     if (!f) return;
@@ -442,7 +445,7 @@ static void draw_hints(const hint *hs, int n) {
     const ui_dev d = ui_in_device();
     if (d == UI_DEV_MOUSE) SDL_snprintf(dv, sizeof dv, "Mouse / touch");
     else if (d == UI_DEV_KEY) SDL_snprintf(dv, sizeof dv, "Tastiera");
-    else SDL_snprintf(dv, sizeof dv, "Controller: %s", rs_family_name(cur_family()));
+    else SDL_snprintf(dv, sizeof dv, "Controller: %s", rs_tr(rs_family_name(cur_family())));
     const float dw = rs_text_width(A.f_small, dv), dx = A.w - dw - U(100);
     if (dx > x + U(20)) text_mid(A.f_small, dx, R(0, hy, 1, hh), dv, C_FAINT);
 }
@@ -562,7 +565,8 @@ static void SDLCALL iso_chosen(void *unused, const char *const *files, int filte
 }
 
 static void choose_iso(void) {
-    static const SDL_DialogFileFilter f[] = { { "Immagine UMD (ISO)", "iso" } };
+    static SDL_DialogFileFilter f[] = { { NULL, "iso" } };
+    f[0].name = rs_tr("Immagine UMD (ISO)");
     SDL_ShowOpenFileDialog(iso_chosen, NULL, A.win, f, 1, NULL, false);
 }
 
@@ -586,7 +590,7 @@ static void draw_main(int w, int h) {
             int pct = rs_prepare_progress();
             if (pct < 0) pct = 0;
             char line[64];
-            SDL_snprintf(line, sizeof line, "Preparazione in corso... %d%%", pct);
+            SDL_snprintf(line, sizeof line, rs_tr("Preparazione in corso... %d%%"), pct);
             rs_text(A.f_menu, tx, ty, line, C_TEXT);
             const float bw = pw - 72 * u;
             fill(tx, ty + 1.8f * lh, bw, 10 * u, (SDL_Color){34, 37, 50, 255});
@@ -708,7 +712,7 @@ static void draw_controls(int w, int h) {
     const float lab_w = cw * 0.28f, cell_w = (cw - lab_w) / 3.0f;
     const SDL_FRect view = R(x0, U(190) + colh, cw, U(740));
     char fam[96];
-    snprintf(fam, sizeof fam, "Nomi dei tasti: %s", rs_family_name(cur_family()));
+    snprintf(fam, sizeof fam, rs_tr("Nomi dei tasti: %s"), rs_tr(rs_family_name(cur_family())));
     if (A.scr == SCR_CAPTURE) rs_text(A.f_small, x0, U(138), "Premi il tasto da assegnare. Per assegnare B (Cerchio) tienilo premuto.", C_AMBER);
     else rs_text(A.f_small, x0, U(138), fam, C_DIM);
     static const char *const heads[3] = {"Controller", "Controller 2", "Tastiera"};
@@ -1144,9 +1148,10 @@ static int prepare_cli(int argc, char **argv) {
         char err[256];
         rs_prepare_print_progress(1);
         const int rc = rs_prepare(argv[i + 1], A.data, err, sizeof err);
-        if (rc == RS_PREPARE_WRONG_FILE) printf("wrong-input game %s\n", err);
+        rs_i18n_set(rs_i18n_system());
+        if (rc == RS_PREPARE_WRONG_FILE) printf("wrong-input game %s\n", rs_tr(err));
         fflush(stdout);
-        if (rc != 0) { fprintf(stderr, "prepare: %s\n", err); return 1; }
+        if (rc != 0) { fprintf(stderr, "prepare: %s\n", rs_tr(err)); return 1; }
         fprintf(stderr, "prepare: ok, game ready in %s\n", A.data);
         return 0;
     }
@@ -1283,6 +1288,9 @@ int main(int argc, char **argv) {
         } else if (rs_game_running()) {
             rs_game_input(0, 128, 128); /* menus own the controller */
         }
+        char live_shot[700] = "";
+        if (!rs_game_live(live_shot, sizeof live_shot) && !getenv("RS_LIVE") && rs_game_running())
+            rs_game_pause(A.scr != SCR_GAME);
         {
             const int want = A.real_mouse && ui_in_device() == UI_DEV_MOUSE && A.scr != SCR_GAME;
             if (want != A.cursor_on) { if (want) SDL_ShowCursor(); else SDL_HideCursor(); A.cursor_on = want; }
@@ -1322,6 +1330,7 @@ int main(int argc, char **argv) {
             if (rs_game_running()) rs_game_debug_dump();
             run = 0;
         }
+        if (live_shot[0]) save_shot(live_shot);
         SDL_RenderPresent(A.r);
     }
     fflush(stdout);

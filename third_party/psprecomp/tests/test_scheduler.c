@@ -4,6 +4,12 @@
 #include "crypto/sha1.h"
 #include <stdio.h>
 #include <stdlib.h>
+#if PSPRECOMP_REAL_THREADS
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include "../src/hle/host_thread.h"
+#endif
 
 #define REQUIRE(c) do { if (!(c)) { \
     fprintf(stderr, "scheduler: line %d: %s\n", __LINE__, #c); exit(1); \
@@ -47,6 +53,52 @@ static void exits(void) {
     REQUIRE(0); /* longjmp must bypass this */
 }
 
+#if PSPRECOMP_REAL_THREADS
+/* The pause: another guest thread must not run, and no guest time may pass,
+ * while the frame wait is held. The host thread below ends it. */
+static volatile uint32_t ticks, stop_ticker, ticks_early, ticks_late;
+static void ticker(void) {
+    while (!stop_ticker) { ticks++; call("sceKernelDelayThread", 1000, 0, 0, 0); }
+}
+static void host_sleep_us(uint64_t us) {
+    static host_mutex m = HOST_MUTEX_INIT;
+    static host_cond cv = HOST_COND_INIT;
+    uint64_t until = host_deadline_us() + us;
+    host_mutex_lock(&m);
+    while (host_deadline_us() < until) host_cond_until(&cv, &m, until);
+    host_mutex_unlock(&m);
+}
+static void *unpause(void *arg) {
+    host_sleep_us(200000);
+    ticks_early = ticks;
+    host_sleep_us(300000);
+    ticks_late = ticks;
+    psp_threadman_pause(0);
+    return arg;
+}
+static void test_pause(void) {
+    host_thread h;
+    psp_threadman_set_pacing(1);
+    uint32_t id = create(0x08801080u);
+    REQUIRE(call("sceKernelStartThread", id, 0, 0, 0) == 0);
+    for (int i = 0; i < 3; i++) psp_threadman_frame_wait();
+    REQUIRE(ticks > 0);
+    psp_threadman_pause(1);
+    REQUIRE(host_thread_create(&h, 65536, unpause, NULL) == 0);
+    uint64_t guest0 = psp_threadman_vtime_us(), host0 = host_deadline_us();
+    psp_threadman_frame_wait();
+    REQUIRE(host_deadline_us() - host0 >= 450000);
+    REQUIRE(ticks_early == ticks_late);
+    psp_threadman_frame_wait();
+    REQUIRE(psp_threadman_vtime_us() - guest0 < 300000);
+    host_thread_join(h);
+    stop_ticker = 1;
+    call("sceKernelWaitThreadEnd", id, 0, 0x21, 0);
+    REQUIRE(call("sceKernelDeleteThread", id, 0, 0, 0) == 0);
+    psp_threadman_set_pacing(0);
+}
+#endif
+
 int main(void) {
     REQUIRE(psp_mem_init() == 0);
     psp_cpu_reset();
@@ -55,6 +107,9 @@ int main(void) {
     psp_hle_init();
     psp_register(0x08801000u, worker);
     psp_register(0x08801040u, exits);
+#if PSPRECOMP_REAL_THREADS
+    psp_register(0x08801080u, ticker);
+#endif
     psp_write8(0x08808000u, 's');
     psp_write8(0x08808001u, 0);
     uint32_t free_before = psp_sysmem_free();
@@ -103,6 +158,9 @@ int main(void) {
     }
     REQUIRE(call("sceKernelDeleteThread", id, 0, 0, 0) == 0);
     REQUIRE(psp_sysmem_free() == free_before);
+#if PSPRECOMP_REAL_THREADS
+    test_pause();
+#endif
     psp_threadman_reset(); /* joins ended hosts and destroys their locks */
     REQUIRE(psp_threadman_created() == 0 && psp_threadman_started() == 0);
     psp_mem_free();
