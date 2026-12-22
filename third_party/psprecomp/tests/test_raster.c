@@ -229,6 +229,57 @@ static void test_transformed_quad(void) {
     CHECK(pixel(300, 64) == 0, "top edge is at y=68: 0x%08X", pixel(300, 64));
 }
 
+/* A white untextured quad at distance w = 1 (identity projection), under fog
+ * that ends at `end` with the given slope. Returns its centre pixel. */
+static uint32_t fog_quad(int enable, float end, float slope) {
+    psp_ge_reset();
+    clear_fb();
+    g_pc = 0;
+    cmd(0x10, (VERTS >> 8) & 0xFF0000);
+    cmd(0x9C, FB & 0xFFFFFF);
+    cmd(0x9D, ((FB >> 8) & 0xFF0000) | 480);
+    cmd(0x12, VTYPE_3D);
+    cmd(0x01, VERTS & 0xFFFFFF);
+    fcmd(0x42, 240.0f);  fcmd(0x43, -136.0f);
+    fcmd(0x45, 2048.0f); fcmd(0x46, 2048.0f);
+    cmd(0x4C, (2048 - 240) << 4);
+    cmd(0x4D, (2048 - 136) << 4);
+    cmd(0x1F, (uint32_t)enable);                    /* FGE */
+    fcmd(0xCD, end);                                /* FFAR */
+    fcmd(0xCE, slope);                              /* FDIST = 1 / (end - start) */
+    cmd(0xCF, 0x0000FF);                            /* FCOL: red */
+    fvertex(0, -0.5f,  0.5f, 0, 0);
+    fvertex(1,  0.5f,  0.5f, 1, 0);
+    fvertex(2, -0.5f, -0.5f, 0, 1);
+    fvertex(3,  0.5f, -0.5f, 1, 1);
+    cmd(0x04, (4u << 16) | 4);
+    end_list();
+    return pixel(240, 136);
+}
+
+static void test_fog(void) {
+    uint32_t p;
+    p = fog_quad(1, 0.5f, 4.0f);
+    CHECK(p == 0xFF0000FFu, "beyond the fog's end only the fog colour is left: 0x%08X", p);
+    p = fog_quad(1, 3.0f, 1.0f);
+    CHECK(p == 0xFFFFFFFFu, "nearer than its start there is no fog: 0x%08X", p);
+    p = fog_quad(1, 1.5f, 1.0f);
+    CHECK(p == 0xFF8080FFu, "half way it is an even mix, alpha untouched: 0x%08X", p);
+    p = fog_quad(0, 0.5f, 4.0f);
+    CHECK(p == 0xFFFFFFFFu, "fog off: 0x%08X", p);
+
+    /* Through mode is the HUD and the menus: never fogged. */
+    psp_ge_reset();
+    clear_fb();
+    begin_list();
+    cmd(0x1F, 1); fcmd(0xCD, 0.5f); fcmd(0xCE, 4.0f); cmd(0xCF, 0x0000FF);
+    vertex(0, 10, 10, 0xFFFFFFFFu);
+    vertex(1, 110, 110, 0xFFFFFFFFu);
+    cmd(0x04, (6u << 16) | 2);
+    end_list();
+    CHECK(pixel(50, 50) == 0xFFFFFFFFu, "through mode is not fogged: 0x%08X", pixel(50, 50));
+}
+
 static void test_triangle_strip(void) {
     psp_ge_reset();
     clear_fb();
@@ -755,6 +806,7 @@ int main(void) {
     test_winding();
     test_clipping();
     test_transformed_quad();
+    test_fog();
     test_triangle_strip();
     test_framebuffer_is_vram_relative();
     test_textured_sprite();

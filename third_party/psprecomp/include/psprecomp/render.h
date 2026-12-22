@@ -91,6 +91,15 @@ typedef struct {
     int      zwrite;         /* !ZMSK */
     uint32_t zaddr;          /* ZBP/ZBW, in VRAM; 16 bits per pixel */
     int      zbw;            /* ZBW: width in pixels */
+
+    /* Fog, on transformed geometry only: a fragment at distance w (clip w, the
+     * distance along the view axis under a perspective projection) keeps
+     * (fog_end - w) * fog_slope of its colour, clamped to 0..1, and takes the
+     * rest from fog_color. Alpha is left alone. */
+    int      fog;            /* FGE */
+    float    fog_end;        /* FFAR */
+    float    fog_slope;      /* FDIST: 1 / (end - start) */
+    uint32_t fog_color;      /* FCOL */
 } psp_draw_state;
 
 typedef struct {

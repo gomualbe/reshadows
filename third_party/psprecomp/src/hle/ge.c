@@ -54,6 +54,7 @@
 #define GE_ORIGIN_ADDR  0x14
 #define GE_TME          0x1E
 #define GE_LTE          0x17
+#define GE_FGE          0x1F
 #define GE_ABE          0x21
 #define GE_ATE          0x22
 #define GE_ZTE          0x23
@@ -107,6 +108,9 @@
 #define GE_TFUNC        0xC9
 #define GE_TFLT         0xC6
 #define GE_TEC          0xCA
+#define GE_FFAR         0xCD
+#define GE_FDIST        0xCE
+#define GE_FCOL         0xCF
 #define GE_PSM          0xD2
 #define GE_CLEAR        0xD3
 #define GE_SCISSOR1     0xD4
@@ -913,6 +917,10 @@ static void run_list(ge_queue *q) {
 
         case GE_TME:   g_ds.tex_enable = arg & 1; break;
         case GE_ABE:   g_ds.blend = arg & 1; break;
+        case GE_FGE:   g_ds.fog = arg & 1; break;
+        case GE_FFAR:  g_ds.fog_end = f24(arg); break;
+        case GE_FDIST: g_ds.fog_slope = f24(arg); break;
+        case GE_FCOL:  g_ds.fog_color = arg & 0xFFFFFFu; break;
         case GE_ATE:   g_ds.atest = arg & 1; break;
         case GE_SHADE: g_ds.gouraud = arg & 1; break;
         case GE_AMC:   g_material = (g_material & 0xFF000000u) | arg; break;

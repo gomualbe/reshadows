@@ -265,6 +265,8 @@ static const char *const FS =
     "uniform int u_ten, u_func, u_ta, u_dbl, u_gour, u_clear, u_amode;\n"
     "uniform ivec4 u_atest;\n"                    /* enable, func, ref, mask */
     "uniform vec3 u_env;\n"
+    "uniform vec4 u_fog;\n"                      /* colour, w = 1 when on */
+    "uniform vec2 u_fogr;\n"                     /* end, slope */
     "uniform vec4 u_sfix;\n"                     /* rgb * factor when the source factor is SFIX; w = 0 when unused */
     "uniform int u_sb, u_bsrc, u_bdst, u_bop;\n"  /* shader blend: needs the destination, read from a copy */
     "uniform sampler2D u_dst;\n"
@@ -293,6 +295,7 @@ static const char *const FS =
     "      if (u_dbl != 0) rgb *= 2.0;\n"
     "      c = vec4(rgb, a);\n"
     "    }\n"
+    "    if (u_fog.w != 0.0) c.rgb = mix(u_fog.rgb, clamp(c.rgb,0.0,1.0), clamp((u_fogr.x - 1.0/v_uvq.z)*u_fogr.y, 0.0, 1.0));\n"
     "    if (u_atest.x != 0) {\n"
     "      int a8 = int(clamp(c.a,0.0,1.0)*255.0+0.5) & u_atest.w; int r8 = u_atest.z & u_atest.w;\n"
     "      bool ok;\n"
@@ -324,7 +327,9 @@ typedef struct {                 /* one draw's GL-relevant state; memcmp-able */
     uint8_t  clear, clear_color, clear_alpha, clear_depth;
     uint8_t  blend, bsrc, bdst, bop;
     uint8_t  atest, afunc, aref, amask;
-    uint8_t  ztest, zfunc, zwrite, pad;
+    uint8_t  ztest, zfunc, zwrite, fog;
+    float    fog_end, fog_slope; /* 0 when fog is off, so the state still batches */
+    uint32_t fog_color;
 } gl_state;
 
 typedef struct { float x, y, z, u, v, q; uint32_t col; } gl_vert;
@@ -613,6 +618,7 @@ static void gl_draw_(int prim, const psp_vertex *v, int count, const psp_draw_st
     s.atest = (uint8_t)(st->atest != 0); s.afunc = (uint8_t)st->atest_func; s.aref = (uint8_t)st->atest_ref;
     s.amask = (uint8_t)st->atest_mask;
     s.ztest = (uint8_t)(st->ztest != 0); s.zfunc = (uint8_t)st->zfunc; s.zwrite = (uint8_t)(st->zwrite != 0);
+    if (st->fog && !st->through && !st->clear) { s.fog = 1; s.fog_end = st->fog_end; s.fog_slope = st->fog_slope; s.fog_color = st->fog_color; }
     /* widescreen: how this draw's x maps into the frame (per primitive below); the scissor follows the draw's
      * widest mode. s.sc is in FBO pixels from here on. */
     int dmode = (st->through && !st->clear) ? WS_CENTER : WS_3D;
@@ -653,7 +659,8 @@ static void gl_draw_(int prim, const psp_vertex *v, int count, const psp_draw_st
             c1.x = b->x; c1.y = a->y; c1.u = b->u; c1.v = a->v;      /* top-right */
             c2.x = b->x; c2.y = b->y; c2.u = b->u; c2.v = b->v;      /* bottom-right */
             c3.x = a->x; c3.y = b->y; c3.u = a->u; c3.v = b->v;      /* bottom-left */
-            c0.w = c1.w = c2.w = c3.w = 1.0f; c0.z = c1.z = c2.z = c3.z = b->z;
+            c0.w = c1.w = c2.w = c3.w = b->w;                         /* constant: still affine; the fog needs it */
+            c0.z = c1.z = c2.z = c3.z = b->z;
             c0.rgba = c1.rgba = c2.rgba = c3.rgba = b->rgba;
             const psp_vertex *q[6] = { &c0, &c1, &c2, &c0, &c2, &c3 };
             for (int k = 0; k < 6; k++) MKV(tmp[n + (size_t)k], q[k]);
@@ -721,6 +728,7 @@ static int      g_nfbos;
 static GLuint   g_prog, g_vao, g_vbo, g_samp[8], g_pfbo, g_ptex, g_ufbo, g_utex;
 static GLuint   g_dtex, g_pbo[2], g_wfbo, g_wtex;
 static int      g_pbo_i, g_pbo_full;
+static GLint    u_fog, u_fogr;
 static GLint    u_sb, u_bsrc, u_bdst, u_bop, u_dst, u_sfixc, u_dfixc;
 static GLint    u_inv, u_tex, u_ten, u_func, u_ta, u_dbl, u_gour, u_clear, u_amode, u_atest, u_env, u_sfix;
 static GLuint  *g_gltex; static size_t g_gltex_n;
@@ -779,6 +787,7 @@ static int gl_setup(void) {
 #define U(n) glGetUniformLocation(g_prog, n)
     u_inv = U("u_inv"); u_tex = U("u_tex"); u_ten = U("u_ten"); u_func = U("u_func"); u_ta = U("u_ta"); u_dbl = U("u_dbl");
     u_gour = U("u_gour"); u_clear = U("u_clear"); u_amode = U("u_amode"); u_atest = U("u_atest"); u_env = U("u_env"); u_sfix = U("u_sfix");
+    u_fog = U("u_fog"); u_fogr = U("u_fogr");
     u_sb = U("u_sb"); u_bsrc = U("u_bsrc"); u_bdst = U("u_bdst"); u_bop = U("u_bop"); u_dst = U("u_dst"); u_sfixc = U("u_sfixc"); u_dfixc = U("u_dfixc");
 #undef U
     glGenVertexArrays(1, &g_vao); glGenBuffers(1, &g_vbo);
@@ -876,6 +885,8 @@ static void exec_draw(const gl_cmd *c, const gl_state *s) {
     }
     glUniform1i(u_ten, ten); glUniform1i(u_func, s->func); glUniform1i(u_ta, s->talpha); glUniform1i(u_dbl, s->tdouble);
     glUniform1i(u_gour, s->gouraud); glUniform1i(u_clear, s->clear);
+    glUniform4f(u_fog, (float)(s->fog_color & 255) / 255.0f, (float)((s->fog_color >> 8) & 255) / 255.0f, (float)((s->fog_color >> 16) & 255) / 255.0f, s->fog ? 1.0f : 0.0f);
+    glUniform2f(u_fogr, s->fog_end, s->fog_slope);
     glUniform3f(u_env, (float)(s->env & 255) / 255.0f, (float)((s->env >> 8) & 255) / 255.0f, (float)((s->env >> 16) & 255) / 255.0f);
 
     /* scissor (FBO pixels, inclusive; the producer has applied the widescreen mapping and S) */

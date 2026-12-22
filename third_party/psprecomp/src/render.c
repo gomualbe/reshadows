@@ -10,7 +10,7 @@
  *
  * Per pixel, in order: clear mode short-circuits everything; otherwise vertex
  * colour, texture function, alpha test, depth test, blend, write. Stencil,
- * fog, dithering, colour test and logic ops are not implemented.
+ * dithering, colour test and logic ops are not implemented.
  */
 
 #include "psprecomp/render.h"
@@ -367,10 +367,19 @@ static uint32_t tex_fast(const psp_draw_state *st, int x, int y) {
     }
 }
 
-/* One fragment through the pipeline. `c` is the interpolated vertex colour,
+static uint32_t fogged(const psp_draw_state *st, uint32_t c, float w) {
+    float f = (st->fog_end - w) * st->fog_slope;
+    f = f > 0.0f ? (f < 1.0f ? f : 1.0f) : 0.0f;      /* NaN: fully fogged */
+    const float g = 1.0f - f;
+    const uint32_t k = st->fog_color;
+    return rgba((int)((float)R(c) * f + (float)R(k) * g + 0.5f), (int)((float)G(c) * f + (float)G(k) * g + 0.5f),
+                (int)((float)B(c) * f + (float)B(k) * g + 0.5f), (int)A(c));
+}
+
+/* One fragment through the pipeline. `w` is its distance, for fog. `c` is the interpolated vertex colour,
  * `zf` its depth. The caller has already clipped (x, y) to the screen and the
  * scissor. */
-static void fragment(const psp_draw_state *st, int x, int y, uint32_t c, float u, float v, float zf) {
+static void fragment(const psp_draw_state *st, int x, int y, uint32_t c, float u, float v, float zf, float w) {
     const uint32_t bytes = g_fb_fmt == 3 ? 4u : 2u;
     const uint32_t idx = (uint32_t)(y * (int)g_fb_stride + x);
     const uint32_t at = g_fb_addr + idx * bytes;
@@ -428,6 +437,7 @@ static void fragment(const psp_draw_state *st, int x, int y, uint32_t c, float u
             }
             c = tex_combine(st, t, c);
         }
+        if (st->fog && !st->through) c = fogged(st, c, w);
         if (st->atest && !alpha_pass(st, c)) return;
         if (st->ztest && zp && st->zwrite) *zp = (uint16_t)z;
         if (st->blend) c = blend(st, c, FB_GET());
@@ -505,15 +515,17 @@ static void sw_tri(const psp_vertex *a, const psp_vertex *b, const psp_vertex *c
                            (int)(A(a->rgba) * la + A(b->rgba) * lb + A(c->rgba) * lc + 0.5f));
             }
             float tu = a->u * la + b->u * lb + c->u * lc, tv = a->v * la + b->v * lb + c->v * lc;
-            if (persp && st->tex_enable) {
+            float w = a->w;
+            if (persp && (st->tex_enable || st->fog)) {
                 /* Texture coordinates are linear in clip space, not on screen:
                  * interpolate u/w, v/w and 1/w, then divide. */
                 const float pa = la * ia, pb = lb * ib, pc = lc * ic;
                 const float q = 1.0f / (pa + pb + pc);
+                w = q;
                 tu = (a->u * pa + b->u * pb + c->u * pc) * q;
                 tv = (a->v * pa + b->v * pb + c->v * pc) * q;
             }
-            fragment(st, x, y, col, tu, tv, a->z * la + b->z * lb + c->z * lc);
+            fragment(st, x, y, col, tu, tv, a->z * la + b->z * lb + c->z * lc, w);
         }
     }
 }
@@ -549,7 +561,7 @@ static void sw_sprite(const psp_vertex *a, const psp_vertex *b, const psp_draw_s
      * the pixel loop and the common modulate/replace and src-alpha blend
      * written out. */
     const int zbuf = st->ztest && g_ctx.z;
-    if (g_sw_fast && g_ctx.fb && g_fb_fmt == 3 && !st->clear && st->tex_enable && g_ctx.tex && !st->tex_linear &&
+    if (g_sw_fast && g_ctx.fb && g_fb_fmt == 3 && !st->clear && (!st->fog || st->through) && st->tex_enable && g_ctx.tex && !st->tex_linear &&
         !zbuf && st->tex_fmt != PSP_TPSM_DXT1 && st->tex_fmt != PSP_TPSM_DXT3 &&
         st->tex_fmt != PSP_TPSM_DXT5) {
         const uint32_t col = b->rgba;
@@ -605,7 +617,7 @@ static void sw_sprite(const psp_vertex *a, const psp_vertex *b, const psp_draw_s
     for (int y = cy0; y <= cy1; y++)
         for (int x = cx0; x <= cx1; x++)
             fragment(st, x, y, b->rgba, a->u + ((float)(x - a->x) + 0.5f) * du,
-                     a->v + ((float)(y - a->y) + 0.5f) * dv, b->z);
+                     a->v + ((float)(y - a->y) + 0.5f) * dv, b->z, b->w);
 }
 
 static void sw_raster(int prim, const psp_vertex *v, int count, const psp_draw_state *st,

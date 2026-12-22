@@ -2,8 +2,10 @@
 
 Goal: native Windows / Linux (Steam Deck first) / macOS port of the PSP game by static
 recompilation of `PSP_GAME/SYSDIR/BOOT.BIN` (a **plaintext** ELF PRX, module "Tenchu4",
-no keys needed) to C, on top of the MIT toolkit psprecomp (submodule, our fork
-`gomualbe/psprecomp`, branch `reshadows`).
+no keys needed) to C, on top of the MIT toolkit psprecomp, vendored in `third_party/psprecomp`.
+
+Project documents: `docs/superpowers/` (specs, plans, notes). Read `notes/plan4-ledger.md` and
+`notes/open-items.md` first; update them in the commit that changes them.
 
 ## Pipeline
 1. `tools/reshadows_tools/iso.py <iso> work/disc` — extract the user's UMD image.
@@ -16,7 +18,7 @@ no keys needed) to C, on top of the MIT toolkit psprecomp (submodule, our fork
    the game in the same window). Debug: `--screen game|controls --shot out.bmp [--shot-frames N]`.
 
 ## Platform layer (src/platform, C11, SDL3 static via FetchContent)
-- app.c: window, Kage-style launcher (user's choice: style A, no moon, modern), pause overlay (Esc/Guide).
+- app.c: window, Kage-style launcher (user's choice: style A, no moon, modern), pause overlay (R3/Guide/Esc).
 - input.c: SDL3 gamepads + keyboard, 3 bindings per PSP control, saved in pref path controls.cfg;
   labels follow the pad family (Xbox / PlayStation / Nintendo / Steam Deck incl. L4 L5 R4 R5).
 - game.c: loads the relocated image, runs the game on a "psp-boot" thread; frames via
@@ -26,7 +28,7 @@ no keys needed) to C, on top of the MIT toolkit psprecomp (submodule, our fork
 ## Rules
 - License MIT. No GPL code (PPSSPP/JPCSP only as an external oracle, never copied).
 - Never commit the ISO, BOOT.BIN, extracted data, generated C (`build/`), `work/`, `original_assets/`.
-- Toolkit fixes go to the fork branch `reshadows` (small, upstreamable commits).
+- Toolkit fixes are made in `third_party/psprecomp`, in small commits with a test.
 - Game-specific HLE / platform / launcher code lives in this repo under `src/`.
 
 ## Facts
