@@ -68,4 +68,8 @@
     then the start of mission 1.
   - Open: the toolkit test `hle` failed once in nine runs ("a sleep nothing wakes returns after its tick"). It gives the other
     thread 1 ms, which a busy PC can exceed. The threading code was not changed here.
+- 2026-12-22 the crate that turns green in area 6 is the game's own ninja vision (Triangle held), not a rendering fault.
+  Traced at the start of area 2: without Triangle no green or red draw; with it the game draws separate models with green
+  vertex colours and a white 1x1 texture, and guards with the lights off and a pure red ambient. Lamps turn blue. The crate
+  itself was not traced; it has the same colour and only turns green while Triangle is held.
 - Earlier plan: the user plays mission 1 on the Deck; then mission 2.
