@@ -438,21 +438,28 @@ void rs_game_pause(int on) {
 
 /* RS_LIVE=<dir>: the game waits, frozen, for <dir>/cmd.txt: "RUN <frames> [shot every]", optionally
  * "TRACE <vblanks>" (logs the drawing), and input lines as in RS_INPUT_SCRIPT, whose frame numbers
- * count from this step. It runs that long, writes
+ * count from this step (frames are the game's vblanks, so the host's speed does not matter). It runs that long, writes
  * <dir>/s_<frame>.bmp shots (always one at the end), then <dir>/done.txt, and freezes again. */
 static unsigned g_in_frame;
-int rs_game_live(char *shot, size_t n) {
+static const char *live(void) {   /* RS_LIVE's folder, or NULL */
     static const char *dir;
-    static unsigned left, every, ran;
-    static int ending;
     if (!dir) { dir = getenv("RS_LIVE"); if (!dir) dir = ""; }
-    if (!*dir || !rs_game_running()) return 0;
+    return *dir ? dir : NULL;
+}
+int rs_game_live(char *shot, size_t n) {
+    const char *dir = live();
+    static unsigned left, every, ran, base;
+    static int ending;
+    if (!dir || !rs_game_running()) return 0;
     char p[600];
     if (left) {
-        ran++;
-        const int due = --left == 0 || (every && ran % every == 0);
+        const unsigned t = (unsigned)psp_display_vblanks() - base, was = ran;
+        if (t == was) return 0;
+        ran = t < left ? t : left;
+        const int due = ran == left || (every && ran / every != was / every);
+        if (ran == left) left = 0;
         if (left == 0) { rs_game_pause(1); ending = 3; }   /* let the last frame reach the screen first */
-        else if (due) { SDL_snprintf(shot, n, "%s/s_%05u.bmp", dir, ran); return 1; }
+        else if (due) { SDL_snprintf(shot, n, "%s/s_%05u.bmp", dir, ran / every * every); return 1; }
         return 0;
     }
     if (ending) {
@@ -479,8 +486,8 @@ int rs_game_live(char *shot, size_t n) {
     fclose(f);
     script_read(p);
     remove(p);
-    for (int i = 0; i < g_script_n; i++) g_script[i].at += g_in_frame;
-    left = run; ran = 0;
+    left = run; ran = 0; base = (unsigned)psp_display_vblanks();
+    for (int i = 0; i < g_script_n; i++) g_script[i].at += base;
     if (left) rs_game_pause(0);
     return 0;
 }
@@ -498,7 +505,7 @@ void rs_game_input(uint32_t b, uint8_t ax, uint8_t ay) {
             b |= g_script[i].mask;
             if (g_script[i].ax >= 0) { ax = (uint8_t)g_script[i].ax; ay = (uint8_t)g_script[i].ay; }
         }
-    g_in_frame++;
+    if (live()) g_in_frame = (unsigned)psp_display_vblanks(); else g_in_frame++;
     {   /* RS_DUMP_GUEST=a,b,c: write RAM to RS_DUMP_PREFIX<n>.bin at those guest frames (debug) */
         static const char *dl; static unsigned last;
         if (!dl) dl = getenv("RS_DUMP_GUEST") ? getenv("RS_DUMP_GUEST") : "";

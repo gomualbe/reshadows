@@ -710,11 +710,11 @@ static const uint32_t *tex_replacement(const psp_draw_state *st) {
 
 static void draw_prim(uint32_t type, uint32_t count) {
     if (trace_frame())
-        fprintf(stderr, "GE prim %u x%u vtype %06X vaddr %08X tex %d fmt %d %dx%d bw %d at %08X sw %d func %d clut fmt %d blend %d (%d,%d,%d %06X %06X) atest %d clear %d z %d/%d/%d\n",
+        fprintf(stderr, "GE prim %u x%u vtype %06X vaddr %08X tex %d fmt %d %dx%d bw %d at %08X sw %d func %d clut fmt %d blend %d (%d,%d,%d %06X %06X) atest %d (%d,%02X,%02X) clear %d z %d/%d/%d\n",
                 type, count, g_ge.vtype, g_ge.vaddr, g_ds.tex_enable, g_ds.tex_fmt, g_ds.tex_w, g_ds.tex_h,
                 g_ds.tex_bw, g_ds.tex_addr, g_ds.tex_swizzle, g_ds.tex_func, g_ds.clut_fmt, g_ds.blend,
                 g_ds.blend_src, g_ds.blend_dst, g_ds.blend_op, g_ds.blend_sfix & 0xFFFFFF, g_ds.blend_dfix & 0xFFFFFF,
-                g_ds.atest, g_ds.clear, g_ds.ztest, g_ds.zfunc, g_ds.zwrite);
+                g_ds.atest, g_ds.atest_func, g_ds.atest_ref, g_ds.atest_mask, g_ds.clear, g_ds.ztest, g_ds.zfunc, g_ds.zwrite);
     if (!g_ge.vaddr) { g_unsupported += count; return; }
 
     int tex_off = -1, col_off = -1, nrm_off = -1, pos_off = 0;

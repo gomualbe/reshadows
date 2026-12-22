@@ -6,9 +6,8 @@ Things seen but not fixed. Remove an entry in the commit that fixes it.
 |---|---|---|
 | GE | A triangle with any vertex behind the eye is dropped instead of clipped | 78 of 2782 3D draws in one frame are partly behind the eye |
 | GE | Curved patches (BEZIER, SPLINE), points and lines are not drawn | `ge.c`, `render.c` |
-| Renderer | While a guard far away notices Rikimaru, the coloured flash over the picture has straight-edged darker patches. Not traced yet | live play, 2026-12-22 |
+| Renderer | Foreground plants have a dark fringe. It is the game's own: alpha test "greater than 32 of 255" on filtered textures, blending off. Fading the edge would be an improvement over the PSP, not a fix | `GE prim` trace, 2026-12-22 |
 | Renderer | The software renderer shows thin dark seams on the ground; the GPU one does not | seen 2026-12-22, cause unknown |
-| Game | Walking into the first guard with the stick only, Rikimaru is killed (seen 2026-12-19). Attacked from behind, the guard dies as in the footage; the stick-only case was not compared | video `T_TXBKyM95Y` |
 | Prompts | The D-pad and stick icons are not replaced, so keyboard players see the PSP's | `PROMPT_TEX` in `game.c` |
 | Prompts | The guide's sentences still say "tasto R" while the icon shows the player's own button | mission 1 tips |
 | Setup | Only `.iso` is read. RecompLauncher's standards ask PSP recomps for CHD and CSO too | its `DEVELOPERS.md` |

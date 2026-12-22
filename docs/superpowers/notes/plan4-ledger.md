@@ -25,4 +25,18 @@
   death, "mission failed" and retry. Hiding in time and the guard searching the bush work too. The straight edges in the smoke
   are its flat sprites cutting the ground, not a renderer fault.
 - 2026-12-22 the launcher speaks the game's five languages. One setting for both; the first start follows the system's language.
-- Next: task 2 from the second lantern of the second area. The user tests once the mission can be finished.
+- 2026-12-22 areas 2, 3 and 4 played through, matching the video: sword, shuriken, bamboo tube, water, boxes, swimming, kills
+  from above, from water and chained, "Save and Quit" and resuming in the middle of the mission.
+- 2026-12-22 the coloured flash of suspicion: its straight edges are in the game's own data (six 64x64 sprites, texture
+  `17B73129`, whose borders are cut and not black, blended by absolute difference). Not a renderer fault.
+- 2026-12-22 `RS_LIVE` steps now count the game's vblanks. They counted the monitor's frames, so the same commands gave another
+  result whenever the PC was faster. A recorded route now plays back identically.
+- 2026-12-22 dark red ribbons drift away from Rikimaru in the last area. The game draws them itself: three strips of 32 vertices,
+  effect sheet, colour RGB 20,6,8 at 39% opacity, and grey ones in the mind's eye. Not a renderer fault. Probably wind carrying the
+  smell of blood after the sword kills; not proven, and the reference video does not show them.
+- 2026-12-22 mission 1 finished. Areas 5 and 6 played through and compared with the video: rafters, strangling from above, hiding
+  a guard in a hedge, the storehouse, both cutscenes, the merchant killed from the beams, the TENCHU screen, the summary (rank C)
+  and the ending movie. The game saves by itself; a fresh start reloads that save and mission 2 begins and gives control.
+  Limits of this check: played on Windows with the GPU renderer, frozen between commands (`RS_LIVE`), in several sessions resumed
+  from mid-mission saves. Not yet played in one sitting at normal speed, nor on a Steam Deck.
+- Next: the user plays mission 1 on the Deck; then mission 2.
