@@ -35,7 +35,7 @@ Project documents: `docs/superpowers/` (specs, plans, notes). Read `notes/plan4-
 
 ## Packages
 `recomplauncher.json`, `packaging/README.txt`, `scripts/package.py` (Windows zip, game-data check) and
-`scripts/package-linux.sh` (tar.xz and AppImage of one folder). Output in `dist/`. The version is the one in
+`scripts/package-linux.sh` (tar.xz and AppImage of one folder), `scripts/package-macos.sh` (ReShadows.app in a zip). Output in `dist/`. The version is the one in
 `CMakeLists.txt`. They carry the C compiler from `third_party_bin/llvm-mingw*`,
 and never code of the game: `scripts/package.py --check` refuses it.
 

@@ -1127,8 +1127,8 @@ static void default_paths(int argc, char **argv) {
     const char *base = SDL_GetBasePath();
     snprintf(A.data, sizeof A.data, "%swork", base ? base : "");
 #if !defined(_WIN32)
-    {   /* an AppImage (or any read-only install) cannot hold the prepared game: use the per-user dir */
-        if (getenv("APPIMAGE") || (base && access(base, W_OK) != 0)) {
+    {   /* an AppImage, a Mac app (or any read-only install) cannot hold the prepared game: use the per-user dir */
+        if (getenv("APPIMAGE") || (base && strstr(base, ".app/Contents/")) || (base && access(base, W_OK) != 0)) {
             char *pd = SDL_GetPrefPath("gomualbe", "ReShadows");
             if (pd) { snprintf(A.data, sizeof A.data, "%swork", pd); SDL_free(pd); }
         }

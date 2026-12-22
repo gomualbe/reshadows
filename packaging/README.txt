@@ -6,12 +6,15 @@ This is a work in progress. Please expect bugs, and report the ones you find.
 
 REQUIREMENTS
 - Your own dump of the European UMD (ULES01237), as an .iso file. No other region works.
-- Windows 10 version 1903 or later (64-bit), or Linux with glibc 2.38 or later (64-bit).
+- Windows 10 version 1903 or later (64-bit), or Linux with glibc 2.38 or later (64-bit),
+  or a Mac with Apple silicon and macOS 11 or later.
 - About 1.5 GB free for the files copied from your .iso.
 
 FIRST RUN
-1. Unzip the package into a folder you can write to (Windows), or make the AppImage executable (Linux).
-2. Open reshadows.exe, or the AppImage.
+1. Unzip the package into a folder you can write to (Windows), or make the AppImage executable (Linux),
+   or move ReShadows to Applications (Mac).
+2. Open reshadows.exe, the AppImage, or ReShadows. The Mac app is not notarized by Apple, so macOS stops it the first
+   time: open System Settings > Privacy & Security, press "Open Anyway" next to ReShadows, and confirm.
 3. Choose "Gioca" (Play) and pick your .iso. Its files are copied once.
 4. Choose "Gioca" again whenever you want to play.
 
@@ -23,9 +26,11 @@ WHERE YOUR FILES ARE
 - Saves (savedata), settings.cfg, controls.cfg and reshadows.log:
     Windows  %APPDATA%\gomualbe\ReShadows
     Linux    ~/.local/share/gomualbe/ReShadows
+    Mac      ~/Library/Application Support/gomualbe/ReShadows
 - The game's files, copied from your .iso:
     Windows  the "work" folder beside reshadows.exe
     Linux    ~/.local/share/gomualbe/ReShadows/work
+    Mac      ~/Library/Application Support/gomualbe/ReShadows/work
 - With RecompLauncher: "recompdata" in the game's folder (saves are in recompdata/user/savedata).
 
 DEFAULT CONTROLS

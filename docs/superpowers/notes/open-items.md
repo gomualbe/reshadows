@@ -10,7 +10,7 @@ Things seen but not fixed. Remove an entry in the commit that fixes it.
 | Renderer | The software renderer shows thin dark seams on the ground; the GPU one does not | seen 2026-12-22, cause unknown |
 | Prompts | The D-pad and stick icons are not replaced, so keyboard players see the PSP's | `PROMPT_TEX` in `game.c` |
 | Setup | Only `.iso` is read. RecompLauncher's standards ask PSP recomps for CHD and CSO too | its `DEVELOPERS.md` |
-| Package | The Linux build needs glibc 2.38; building in `ubuntu:22.04` would lower it. No Mac package exists | `scripts/package-linux.sh` |
+| Package | The Linux build needs glibc 2.38; building in `ubuntu:22.04` would lower it. The Mac package is not notarized, is for Apple silicon only and has no `recomplauncher.json` | `scripts/package-linux.sh`, `scripts/package-macos.sh` |
 | VFPU | `cos` of an exact quarter turn gives about -4e-8, not 0 | `src/vfpu.c` |
 | VFPU | About 1340 words are emitted as unimplemented. They look like data, and none was seen to run | generated C |
 | Movies | `mpeg.c` keeps global state that ring-buffer callbacks and create/delete could race on | code review |

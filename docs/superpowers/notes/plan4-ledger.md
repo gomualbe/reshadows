@@ -72,4 +72,8 @@
   Traced at the start of area 2: without Triangle no green or red draw; with it the game draws separate models with green
   vertex colours and a white 1x1 texture, and guards with the lights off and a pure red ambient. Lamps turn blue. The crate
   itself was not traced; it has the same colour and only turns green while Triangle is held.
+- 2026-12-22 first Mac package, Apple silicon, added to the v0.1.0 release; its source is this commit, later than the tag.
+  - The game's library did not link: macOS wants libSystem in every library. `gamecode/libSystem.tbd` is a stub, so no SDK is needed.
+  - Tried on macOS 26.6 (M-series, 8 threads): setup from the ISO with only the package's compiler, 24 s; the start of mission 1
+    with both renderers; FFmpeg loads and the movies open. Not tried: the rest of the mission, saves, controllers, sound by ear.
 - Earlier plan: the user plays mission 1 on the Deck; then mission 2.

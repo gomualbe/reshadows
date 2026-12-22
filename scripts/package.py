@@ -5,7 +5,7 @@ Usage: python scripts/package.py [--build build/win] [--out dist]
            dist/ReShadows-v<version>-Windows-x64/ and the .zip of it.
        python scripts/package.py --check DIR_OR_ZIP
            Exits 1 if it holds game data or code of the game. scripts/package-linux.sh runs this on its AppDir.
-       python scripts/package.py --compiler LLVM_MINGW windows|linux DIR
+       python scripts/package.py --compiler LLVM_MINGW windows|linux|macos DIR
            Copies the C compiler that packages carry.
 Stdlib only.
 """
@@ -25,6 +25,8 @@ COMPILER = {   # the part of llvm-mingw that compiles C for the same system: (fi
                 *((f"bin/{n}", f"bin/{n}") for n in ("libLLVM-23.dll", "libclang-cpp.dll", "libc++.dll", "libunwind.dll"))],
     "linux": [("bin/clang-23", "bin/clang"), ("bin/lld", "bin/ld.lld"),
               ("lib/libLLVM.so.23.1", "lib/libLLVM.so.23.1"), ("lib/libclang-cpp.so.23.1", "lib/libclang-cpp.so.23.1")],
+    "macos": [("bin/clang-23", "bin/clang"), ("bin/lld", "bin/ld64.lld"),
+              ("lib/libLLVM.23.1.dylib", "lib/libLLVM.23.1.dylib"), ("lib/libclang-cpp.23.1.dylib", "lib/libclang-cpp.23.1.dylib")],
 }
 GENERATED = re.compile(rb"psp_func_08[0-9A-F]{6}")       # a function of the game, in C or in a library
 FORBIDDEN_EXT = {".iso", ".cso", ".chd", ".pbp", ".prx", ".bin", ".elf", ".pmf", ".at3", ".sfo", ".pdb"}

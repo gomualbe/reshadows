@@ -3,7 +3,7 @@
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support%20the%20project-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/gomualbe)
 [![Latest release](https://img.shields.io/github/v/release/gomualbe/reshadows?include_prereleases&label=download)](https://github.com/gomualbe/reshadows/releases)
 
-**ReShadows** runs **Tenchu: Shadow Assassins** (PSP, Europe) natively on Steam Deck, Linux and Windows. It is
+**ReShadows** runs **Tenchu: Shadow Assassins** (PSP, Europe) natively on Steam Deck, Linux, Windows and Mac. It is
 a static recompilation: the game's code is translated to C and compiled on your computer, not emulated.
 Bring your own copy of the game, open the launcher, and play.
 
@@ -44,12 +44,18 @@ The AppImage needs glibc 2.38 or later (SteamOS 3.7, Ubuntu 24.04, or newer).
 
 ### macOS
 
-The launcher and the runtime build on macOS and are tested on every change, but no Mac package has been made
-and the game has not been tried there.
+For Macs with Apple silicon (M1 or later), macOS 11 or later.
+
+1. Get `ReShadows-v<version>-macOS-arm64.zip`, unzip it and move **ReShadows** to Applications.
+2. Open it. The app is not notarized by Apple, so macOS stops it the first time: open System Settings > Privacy &
+   Security, press **Open Anyway** next to ReShadows, and confirm.
+3. Choose **Gioca** (Play) and pick your `.iso`.
+
+On a Mac only the start of mission 1 has been tried so far.
 
 ### RecompLauncher
 
-Every package ships `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install it, check
+The Windows and Linux packages ship `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install it, check
 your copy, set the game up and back up your saves.
 
 Controls, data folders and troubleshooting are in [packaging/README.txt](packaging/README.txt), also inside every
@@ -83,13 +89,17 @@ scripts\vsenv.cmd cmake --build build/win
 
 **Build on Linux** (clang, CMake, Ninja): `scripts/build-linux.sh`.
 
+**Build on macOS** (Command Line Tools, CMake, Ninja): `cmake -S . -B build/mac -G Ninja && cmake --build build/mac`.
+
 **Music and movies** need an LGPL shared build of FFmpeg 8.1 in `third_party_bin/ffmpeg` (Windows) or
-`third_party_bin/ffmpeg-linux`. Without it the game is silent and skips its movies.
+`third_party_bin/ffmpeg-linux`; on macOS `scripts/build-ffmpeg-macos.sh` builds one. Without it the game is silent and skips its movies.
 
 **Compiler for the packages:** [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261202) (ucrt),
-unpacked in `third_party_bin/llvm-mingw` (Windows x86_64) or `third_party_bin/llvm-mingw-linux` (Ubuntu x86_64).
+unpacked in `third_party_bin/llvm-mingw` (Windows x86_64) or `third_party_bin/llvm-mingw-linux` (Ubuntu x86_64)
+or `third_party_bin/llvm-mingw-mac` (macOS universal).
 
-**Package:** `python scripts/package.py` on Windows, `scripts/package-linux.sh` on Linux. Both write to `dist/`
+**Package:** `python scripts/package.py` on Windows, `scripts/package-linux.sh` on Linux, `scripts/package-macos.sh` on a
+Mac. They write to `dist/`
 and refuse a package that contains game data or code of the game.
 
 **Tests:**

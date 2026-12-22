@@ -23,6 +23,12 @@
 #  define LIB_EXT ".so"
 #endif
 
+#if defined(__APPLE__) && defined(__aarch64__)
+#  define MAC_TARGET "--target=arm64-apple-macos11.0"
+#elif defined(__APPLE__)
+#  define MAC_TARGET "--target=x86_64-apple-macos11.0"
+#endif
+
 #define UNIT_FILES 16        /* generated files per compiler run: they share one big header */
 #define MAX_UNITS 256
 #define MAX_JOBS 32
@@ -148,6 +154,9 @@ static const char *const CFLAGS[] = {
 #else
     "-fPIC", "-DPSP_IMPORT=",
 #endif
+#if defined(__APPLE__)
+    MAC_TARGET,
+#endif
     "-O1", "-w", "-ffreestanding", "-fvisibility=hidden", "-Iinclude", "-Igen",
 };
 #define N_CFLAGS ((int)SDL_arraysize(CFLAGS))
@@ -229,13 +238,17 @@ static int build(const char *data, const char *tmp, void (*progress)(int), char 
     SDL_snprintf(kit, sizeof kit, "%sgamecode", SDL_GetBasePath());
     SDL_snprintf(tool, sizeof tool, "%s/allegrexrecomp" EXE, kit);
     SDL_snprintf(cc, sizeof cc, "%s/cc/bin/clang" EXE, kit);
-    if (!SDL_GetPathInfo(cc, &info)) SDL_strlcpy(cc, "clang", sizeof cc);      /* the system's */
+    const bool own_cc = SDL_GetPathInfo(cc, &info);
+    if (!own_cc) SDL_strlcpy(cc, "clang", sizeof cc);      /* the system's */
+    (void)own_cc;
     if (!SDL_GetPathInfo(tool, &info)) return fail(err, errn, NO_TOOLS);
 
     /* the kit's small files, beside the generated ones */
     static const char *const FILES[] = { "hints.toml", "module.c",
 #ifdef _WIN32
         "reshadows.lib",
+#elif defined(__APPLE__)
+        "libSystem.tbd",
 #endif
     };
     for (size_t i = 0; i < SDL_arraysize(FILES); i++) {
@@ -270,7 +283,10 @@ static int build(const char *data, const char *tmp, void (*progress)(int), char 
 #endif
     args[a++] = "-shared"; args[a++] = "-nostdlib";
 #if defined(__APPLE__)
+    args[a++] = MAC_TARGET;
+    if (own_cc) args[a++] = "-fuse-ld=lld";      /* Apple's clang comes with Apple's linker */
     args[a++] = "-undefined"; args[a++] = "dynamic_lookup";
+    args[a++] = "libSystem.tbd";         /* macOS loads no library without it; the stub saves needing Apple's SDK */
 #else
     args[a++] = "-fuse-ld=lld"; args[a++] = "-Wl,-s";
 #endif

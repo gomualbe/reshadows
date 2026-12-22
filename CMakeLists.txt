@@ -83,6 +83,8 @@ set(RS_KIT_FILES config/hints.toml gamecode/module.c)
 if(WIN32)
     list(APPEND RS_KIT_FILES $<TARGET_LINKER_FILE:reshadows>)
     set_target_properties(reshadows PROPERTIES ENABLE_EXPORTS ON)
+elseif(APPLE)
+    list(APPEND RS_KIT_FILES gamecode/libSystem.tbd)
 endif()
 list(TRANSFORM RS_CODE_HEADERS PREPEND "${PROJECT_SOURCE_DIR}/third_party/psprecomp/include/psprecomp/" OUTPUT_VARIABLE RS_KIT_HEADERS)
 add_custom_command(TARGET reshadows POST_BUILD
@@ -97,6 +99,8 @@ add_custom_command(TARGET reshadows POST_BUILD
 # Optional ATRAC3plus music through FFmpeg (LGPL), loaded at run time, never linked.
 if(WIN32)
     file(GLOB RS_FFMPEG_CANDIDATES "${CMAKE_SOURCE_DIR}/third_party_bin/ffmpeg/*/")
+elseif(APPLE)
+    file(GLOB RS_FFMPEG_CANDIDATES "${CMAKE_SOURCE_DIR}/third_party_bin/ffmpeg-mac/*/")
 else()
     file(GLOB RS_FFMPEG_CANDIDATES "${CMAKE_SOURCE_DIR}/third_party_bin/ffmpeg-linux/*/")
 endif()
@@ -116,7 +120,12 @@ if(RS_FFMPEG_DIR AND EXISTS "${RS_FFMPEG_DIR}/include/libavcodec/avcodec.h")
             add_custom_command(TARGET reshadows POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RS_FFMPEG_DIR}/bin/${dll}.dll" $<TARGET_FILE_DIR:reshadows>)
         endforeach()
-    elseif(UNIX AND NOT APPLE)
+    elseif(APPLE)
+        foreach(so libavutil.60 libswresample.6 libavcodec.62 libavformat.62)
+            add_custom_command(TARGET reshadows POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RS_FFMPEG_DIR}/lib/${so}.dylib" $<TARGET_FILE_DIR:reshadows>/${so}.dylib)
+        endforeach()
+    else()
         foreach(so libavutil.so.60 libswresample.so.6 libavcodec.so.62 libavformat.so.62)
             add_custom_command(TARGET reshadows POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different "${RS_FFMPEG_DIR}/lib/${so}" $<TARGET_FILE_DIR:reshadows>/${so})
