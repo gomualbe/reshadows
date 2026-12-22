@@ -162,9 +162,9 @@ static int imm_hook(ectx *c, const a_insn *in, const char *ind, const char *rt, 
         if (c->hints->imm[i] != in->addr) continue;
         const char *v = c->hints->imm_name[i];
         if (in->op == A_LUI)
-            fprintf(c->out, "%s{ extern uint32_t %s; %s = %s; }\n", ind, v, rt, v);
+            fprintf(c->out, "%s{ extern PSP_IMPORT uint32_t %s; %s = %s; }\n", ind, v, rt, v);
         else
-            fprintf(c->out, "%s{ extern uint32_t %s; %s = %s | %s; }\n", ind, v, rt, rs, v);
+            fprintf(c->out, "%s{ extern PSP_IMPORT uint32_t %s; %s = %s | %s; }\n", ind, v, rt, rs, v);
         return 1;
     }
     return 0;

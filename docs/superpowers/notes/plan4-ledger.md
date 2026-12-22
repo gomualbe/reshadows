@@ -58,4 +58,10 @@
 - 2026-12-22 the user finished mission 1 on the Deck, saves included. Start still opened our menu at times: Steam types Esc with
   it, and later than 120 ms when Start is held. While a pad is in use Esc is now ignored during play (R3 and Guide open the
   menu). Reproduced with the previous package, gone with this one.
+- 2026-12-22 the user decided that releases carry no code of the game: the launcher builds it on the player's PC
+  ([design](../specs/2026-12-22-build-on-the-players-pc-design.md)). On the 12-thread PC: 22 s, and the same speed in game as the
+  single program (13.9 s against 14.0 s of CPU for the same minute). Setup, quitting halfway and resuming were tried.
+  - Ruling: the library needs unwind tables on Windows. A guest thread ends with `longjmp`, which walks the frames there, and
+    `-ffreestanding` drops the tables: the game closed with 0xC00000FF at the title.
+  - Not measured yet: the time on a real Deck.
 - Earlier plan: the user plays mission 1 on the Deck; then mission 2.

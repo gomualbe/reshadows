@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Build and assemble build/appdir, then pack that one folder twice in dist/:
 # ReShadows-v<version>-Linux-x64.tar.xz and .AppImage (the latter if appimagetool is present).
-# Usage: scripts/package-linux.sh [GEN_DIR]
+# Usage: scripts/package-linux.sh   (needs llvm-mingw for Linux unpacked in third_party_bin/llvm-mingw-linux)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-scripts/build-linux.sh "$@"
+scripts/build-linux.sh
 BIN=build/lin/reshadows
 BINDIR="$(dirname "$BIN")"
 AD=build/appdir
@@ -16,6 +16,9 @@ for l in avutil.so.60 swresample.so.6 avcodec.so.62 avformat.so.62; do
     cp -L "$BINDIR/lib$l" "$AD/usr/bin/" 2>/dev/null || cp -L "$FF"lib/lib$l "$AD/usr/bin/"
 done
 cp -r assets "$AD/assets"
+rm -rf "$BINDIR/gamecode/cc"
+cp -r "$BINDIR/gamecode" "$AD/usr/bin/gamecode"
+python3 scripts/package.py --compiler third_party_bin/llvm-mingw-linux linux "$AD/usr/bin/gamecode/cc"
 ln -s ../../assets "$AD/usr/bin/assets"   # SDL_GetBasePath() = usr/bin/
 cp recomplauncher.json packaging/README.txt "$AD/"
 cp LICENSE "$AD/LICENSE.txt"

@@ -67,7 +67,11 @@ typedef struct {
     uint32_t   unwind;
 } psp_cpu_state;
 
-extern psp_cpu_state psp_cpu;
+/* Set when the generated code is a Windows DLL and the runtime is outside it: __declspec(dllimport). */
+#ifndef PSP_IMPORT
+#define PSP_IMPORT
+#endif
+extern PSP_IMPORT psp_cpu_state psp_cpu;
 
 /* Write a GPR, honouring the hardwired-zero rule for $zero. Generated code
  * calls this rather than assigning r[] directly, so a stray write to $zero

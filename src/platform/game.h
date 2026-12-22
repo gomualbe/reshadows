@@ -10,8 +10,9 @@
  * Otherwise the system's per-user folder. The folder is created. */
 void rs_user_dir(char *out, size_t n);
 
-/* data_dir holds boot_reloc.elf and disc/ (made by the prepare step). */
-int  rs_game_available(const char *data_dir);
+/* data_dir holds boot_reloc.elf, disc/ and code/ (made by the prepare step). */
+int  rs_game_available(const char *data_dir);         /* everything is there */
+int  rs_game_files_available(const char *data_dir);   /* the files from the ISO are; the code may be missing */
 int  rs_game_start(const char *data_dir);   /* 0 if the boot thread started */
 int  rs_game_running(void);
 void rs_game_debug_dump(void);  /* stderr: HLE counters (debug runs) */

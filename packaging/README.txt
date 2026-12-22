@@ -49,6 +49,8 @@ Change any of them in "Comandi" (Controls), from the main menu or the pause menu
 controller buttons and one key. Steam Deck back buttons can be used too.
 
 TROUBLESHOOTING
+- The first setup also builds the game for your PC. It can take a few minutes; if you close ReShadows, Play
+  starts it again. If it fails, reshadows.log says why: check the free disk space (300 MB more than the .iso).
 - "Questa non è Tenchu: Shadow Assassins europea": the .iso is another game or another region.
 - Slow or wrong picture: in "Grafica" (Graphics) change "Rendering" between Software and GPU (OpenGL).
 - No music and no movies: the FFmpeg libraries that ship beside the program are missing.
@@ -59,11 +61,11 @@ ReShadows is free. If you like it, you can support it at https://ko-fi.com/gomua
 
 CREDITS AND LEGAL
 Built on psprecomp by sp00nznet (MIT). ReShadows is under the MIT license: see LICENSE.txt. Other licenses are
-in THIRD_PARTY_NOTICES.txt. The program contains the game's code translated for PC; its pictures, sounds,
-movies and levels are not included and come from your copy. Tenchu is a trademark of its owners; this project
-is not affiliated with or endorsed by them.
+in THIRD_PARTY_NOTICES.txt. No game data and no code of the game is included: the launcher builds
+it on your PC from your own copy. Tenchu is a trademark of its owners; this project is not affiliated with or
+endorsed by them.
 
 IN ITALIANO
 Serve la tua copia europea del gioco (ULES01237) in formato .iso. Apri ReShadows, scegli "Gioca" e seleziona la
-ISO: i file vengono copiati una volta sola. I tasti si cambiano in "Comandi". Il menu di pausa si apre con R3,
+ISO: i file vengono copiati e il gioco costruito per il tuo PC, una volta sola (può servire qualche minuto). I tasti si cambiano in "Comandi". Il menu di pausa si apre con R3,
 Guide o Esc. Per segnalare un problema allega reshadows.log.

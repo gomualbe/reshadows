@@ -34,9 +34,9 @@
       "--data",
       "{data}"
     ],
-    "label": "Checking your copy and setting up the game",
+    "label": "Checking your copy and building the game for this PC",
     "done": [
-      "{data}/boot_reloc.elf"
+      "{data}/prepared-0.1.0"
     ]
   },
   "start": {

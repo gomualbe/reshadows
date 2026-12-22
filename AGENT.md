@@ -12,7 +12,10 @@ Project documents: `docs/superpowers/` (specs, plans, notes). Read `notes/plan4-
 2. `allegrexrecomp relocate BOOT.BIN 0x08804000 work/boot_reloc.elf` — flat, relocated image
    (text+data+bss, 0x469230 bytes). Relocation is required: PSP REL entries are
    segment-relative, unrelocated pointers into segment 1 are wrong.
-3. `scripts\gen.cmd --base 0x08804000` — builds the tool and emits `build/gen/ts_*.c`.
+3. The game's code is not in the build. `src/platform/build.c` makes it at setup, on the player's PC, with `gamecode/`
+   beside the program: recompile, compile in parallel, link `<data>/code/game-<id>.dll`. The runtime functions it may
+   call are in `gamecode/exports.def`. After changing the recompiler, the hints or a header, press Play (or run
+   `--prepare`): the id changes and the library is made again. `scripts\gen.cmd` still writes the C to read, in `build/gen`.
 4. `scripts\vsenv.cmd cmake --build build/win` — clang-cl + Ninja.
 5. Run: `build\win\reshadows.exe --data G:/SelfRecomps/reshadows/work` (launcher; "Gioca" starts
    the game in the same window). Debug: `--screen game|controls --shot out.bmp [--shot-frames N]`.
@@ -33,7 +36,8 @@ Project documents: `docs/superpowers/` (specs, plans, notes). Read `notes/plan4-
 ## Packages
 `recomplauncher.json`, `packaging/README.txt`, `scripts/package.py` (Windows zip, game-data check) and
 `scripts/package-linux.sh` (tar.xz and AppImage of one folder). Output in `dist/`. The version is the one in
-`CMakeLists.txt`. Packages are made on a machine that has the game, never in CI.
+`CMakeLists.txt`. They carry the C compiler from `third_party_bin/llvm-mingw*`,
+and never code of the game: `scripts/package.py --check` refuses it.
 
 ## Rules
 - License MIT. No GPL code (PPSSPP/JPCSP only as an external oracle, never copied).

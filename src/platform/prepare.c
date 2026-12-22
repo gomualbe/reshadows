@@ -4,10 +4,11 @@
  * <data>/disc, and BOOT.BIN (plaintext on this disc) is relocated to the
  * address the recompiled code was built for and written as boot_reloc.elf.
  * The disc is identified by UMD_DATA.BIN, so a different region or game is
- * refused before anything is written. */
+ * refused before anything is written. Then build.c makes the game's code. */
 
 #include "prepare.h"
 #include "game.h"
+#include "build.h"
 
 #include "container.h"   /* psprecomp's ISO9660 and PRX helpers */
 
@@ -22,12 +23,15 @@
 static SDL_AtomicInt g_pct = { -1 };
 int rs_prepare_progress(void) { return SDL_GetAtomicInt(&g_pct); }
 
+static SDL_AtomicInt g_building;
+int rs_prepare_building(void) { return SDL_GetAtomicInt(&g_building); }
+
 static int g_print;
 void rs_prepare_print_progress(int on) { g_print = on; }
 
 static void set_pct(int pct) {
     if (SDL_SetAtomicInt(&g_pct, pct) == pct || !g_print) return;
-    printf("progress %.2f Copying the game's files\n", pct / 100.0);
+    printf("progress %.2f %s\n", pct / 100.0, rs_prepare_building() ? "Building the game for this PC" : "Copying the game's files");
     fflush(stdout);
 }
 
@@ -55,13 +59,12 @@ static int copy_extent(FILE *iso, const iso_entry *e, const char *dst, uint64_t 
         if (got != want || fwrite(buf, 1, got, o) != got) { fclose(o); return -1; }
         left -= (uint32_t)got;
         *done += got;
-        set_pct((int)(*done * 95 / (total ? total : 1)));
+        set_pct((int)(*done * 50 / (total ? total : 1)));
     }
     return fclose(o) == 0 ? 0 : -1;
 }
 
-int rs_prepare(const char *iso_path, const char *data, char *err, size_t errn) {
-    set_pct(0);
+static int copy_game(const char *iso_path, const char *data, char *err, size_t errn) {
     FILE *iso = fopen(iso_path, "rb");
     if (!iso) return fail(err, errn, "Impossibile aprire il file ISO.");
 
@@ -122,7 +125,38 @@ int rs_prepare(const char *iso_path, const char *data, char *err, size_t errn) {
     const bool wrote = SDL_SaveFile(path, img, img_sz);
     free(img);
     if (!wrote) return fail(err, errn, "Scrittura di boot_reloc.elf non riuscita.");
-    if (!rs_game_available(data)) return wrong(err, errn, "Versione del gioco diversa da quella supportata.");
+    if (!rs_game_files_available(data)) return wrong(err, errn, "Versione del gioco diversa da quella supportata.");
+    return 0;
+}
+
+static int g_from;       /* where the build starts on the bar */
+static void build_pct(int pct) { set_pct(g_from + (99 - g_from) * pct / 100); }
+
+static SDL_EnumerationResult SDLCALL old_mark(void *u, const char *dir, const char *name) {
+    (void)u;
+    char p[1400];
+    SDL_snprintf(p, sizeof p, "%s%s", dir, name);
+    if (!SDL_strncmp(name, "prepared-", 9)) SDL_RemovePath(p);
+    return SDL_ENUM_CONTINUE;
+}
+
+int rs_prepare(const char *iso_path, const char *data, char *err, size_t errn) {
+    SDL_SetAtomicInt(&g_building, 0);
+    set_pct(0);
+    if (iso_path) {
+        const int rc = copy_game(iso_path, data, err, errn);
+        if (rc) return rc;
+    }
+    if (!rs_code_available(data)) {
+        g_from = iso_path ? 50 : 0;
+        SDL_SetAtomicInt(&g_building, 1);
+        if (rs_code_build(data, build_pct, err, errn) != 0) return -1;
+    }
+    /* RecompLauncher's "done" file: it carries the version, so an update runs this again. */
+    char path[1400];
+    SDL_EnumerateDirectory(data, old_mark, NULL);
+    SDL_snprintf(path, sizeof path, "%s/prepared-%s", data, RS_VERSION);
+    if (!SDL_SaveFile(path, "", 0)) return fail(err, errn, "Scrittura dei file del gioco non riuscita (spazio su disco?).");
     set_pct(100);
     return 0;
 }

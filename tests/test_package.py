@@ -26,7 +26,8 @@ class Manifest(unittest.TestCase):
 
     def test_paths_match_the_code(self):
         self.assertIn('"%s/user/", rl', (REPO / "src/platform/game.c").read_text(encoding="utf-8"))
-        self.assertIn('"%s/boot_reloc.elf", data', (REPO / "src/platform/prepare.c").read_text(encoding="utf-8"))
+        self.assertIn('"%s/prepared-%s", data, RS_VERSION', (REPO / "src/platform/prepare.c").read_text(encoding="utf-8"))
+        self.assertEqual(self.m["prepare"]["done"], ["{data}/prepared-" + package.version()])
 
     def test_setup_and_play_use_the_same_program(self):
         self.assertEqual(self.m["prepare"]["program"], self.m["start"]["program"])
@@ -47,6 +48,10 @@ class Guard(unittest.TestCase):
     def test_rejects_a_renamed_game_file(self):
         digest = package.hashlib.sha256(b"game").hexdigest()
         self.assertTrue(self.check("harmless.txt", b"game", [digest]))
+
+    def test_rejects_code_of_the_game(self):
+        self.assertTrue(self.check("x.c", b"void psp_func_08804000(void) {"))
+        self.assertTrue(self.check("code/game-1.dll"))
 
     def test_accepts_our_files(self):
         self.assertEqual(self.check("assets/fonts/Inter-Regular.ttf"), [])

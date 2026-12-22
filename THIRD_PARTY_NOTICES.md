@@ -91,3 +91,9 @@ The reference builds are BtbN's `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1` and
 version 3 of the LGPL.
 FFmpeg source: https://ffmpeg.org/download.html. License: https://ffmpeg.org/legal.html.
 Builds distributed with ReShadows must ship this notice and FFmpeg's LICENSE.
+
+## LLVM: clang and lld (Apache-2.0 with LLVM exception)
+Release packages carry the part of llvm-mingw 20261202 (https://github.com/mstorsjo/llvm-mingw), LLVM 23.1.7, that
+compiles C, unmodified, in `gamecode/cc`. The launcher runs it once to build the game's code on the player's PC. Its
+license is in `gamecode/cc/LICENSE.TXT`. It is not part of this repository.
+Source: https://github.com/llvm/llvm-project.

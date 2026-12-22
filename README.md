@@ -4,7 +4,7 @@
 [![Latest release](https://img.shields.io/github/v/release/gomualbe/reshadows?include_prereleases&label=download)](https://github.com/gomualbe/reshadows/releases)
 
 **ReShadows** runs **Tenchu: Shadow Assassins** (PSP, Europe) natively on Steam Deck, Linux and Windows. It is
-a static recompilation: the game's code is translated to C and compiled for your computer, not emulated.
+a static recompilation: the game's code is translated to C and compiled on your computer, not emulated.
 Bring your own copy of the game, open the launcher, and play.
 
 > **Like the project?** It is free and made in my spare time. A coffee on
@@ -23,8 +23,8 @@ Bring your own copy of the game, open the launcher, and play.
 - **Five languages**, for the launcher and the game: English, French, German, Spanish, Italian.
 
 You need your own dump of the **European** UMD (**ULES01237**) as an `.iso`. No other
-region works. The packages contain the game's code translated for PC; its pictures, sounds, movies and levels are not
-included and come from your copy.
+region works. The packages hold no game data and none of the game's code: the launcher makes it from your copy, once. That
+takes under a minute on a fast PC and longer on a Steam Deck, and again after some updates.
 
 ## Players
 
@@ -70,14 +70,13 @@ trademark of its owners; this project is not affiliated with or endorsed by them
 See [AGENT.md](AGENT.md) for the rules and [docs/superpowers](docs/superpowers) for the specs, plans and open
 items.
 
-**You provide:** the game's `BOOT.BIN`, from your own `.iso`. The C generated from it is never committed, so
-a fresh clone builds the launcher without the game.
+The game's code is never part of a build: the launcher recompiles it from the player's `.iso` with what is in its
+`gamecode` folder ([design](docs/superpowers/specs/2026-12-22-build-on-the-players-pc-design.md)). A development build
+uses the `clang` on your PATH for that, unless `gamecode/cc` holds the compiler the packages carry.
 
 **Build on Windows** (Visual Studio 2022 with clang-cl, CMake, Ninja):
 
 ```
-python tools/reshadows_tools/iso.py your.iso work/disc
-scripts\gen.cmd --base 0x08804000
 scripts\vsenv.cmd cmake -S . -B build/win -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 scripts\vsenv.cmd cmake --build build/win
 ```
@@ -87,8 +86,11 @@ scripts\vsenv.cmd cmake --build build/win
 **Music and movies** need an LGPL shared build of FFmpeg 8.1 in `third_party_bin/ffmpeg` (Windows) or
 `third_party_bin/ffmpeg-linux`. Without it the game is silent and skips its movies.
 
+**Compiler for the packages:** [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261202) (ucrt),
+unpacked in `third_party_bin/llvm-mingw` (Windows x86_64) or `third_party_bin/llvm-mingw-linux` (Ubuntu x86_64).
+
 **Package:** `python scripts/package.py` on Windows, `scripts/package-linux.sh` on Linux. Both write to `dist/`
-and refuse a package that contains game data.
+and refuse a package that contains game data or code of the game.
 
 **Tests:**
 

@@ -1,0 +1,64 @@
+; What the game's library uses of the launcher. CMakeLists.txt reads this file on every system.
+EXPORTS
+    psp_anim_hi DATA
+    psp_aspect_hi DATA
+    psp_aspect_lo DATA
+    psp_call_guest_addr
+    psp_call_guest_fn
+    psp_cpu DATA
+    psp_dispatch
+    psp_dt_hi DATA
+    psp_hle_call
+    psp_lv_q
+    psp_lv_s
+    psp_mfv
+    psp_min_vblank DATA
+    psp_mtv
+    psp_ra_is_jump
+    psp_read16
+    psp_read32
+    psp_read8
+    psp_read_f32
+    psp_register
+    psp_register_label
+    psp_sv_q
+    psp_sv_s
+    psp_syscall
+    psp_unimplemented
+    psp_vadd
+    psp_vcmov
+    psp_vcmp
+    psp_vcrs
+    psp_vcrsp
+    psp_vcst
+    psp_vcvt
+    psp_vdet
+    psp_vdiv
+    psp_vdot
+    psp_vfpu_set_prefix
+    psp_vh2f
+    psp_vhdp
+    psp_vhtfm
+    psp_vidt
+    psp_vimm
+    psp_vmax
+    psp_vmidt
+    psp_vmin
+    psp_vmmov
+    psp_vmmul
+    psp_vmscl
+    psp_vmul
+    psp_vmzero
+    psp_vpack
+    psp_vreduce
+    psp_vrot
+    psp_vscl
+    psp_vsge
+    psp_vslt
+    psp_vsub
+    psp_vtfm
+    psp_vunary
+    psp_write16
+    psp_write32
+    psp_write8
+    psp_write_f32

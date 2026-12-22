@@ -16,7 +16,9 @@
 #include <stdio.h>
 #include <string.h>
 
-void psp_recomp_register(void); /* generated ts_register.c */
+#include "build.h"
+
+static rs_code_register_fn g_register;   /* from the game's library, see build.c */
 
 /* BOOT.BIN (ULES01237) relocated ahead of time by `allegrexrecomp relocate`
  * to the standard user base: a flat image (text, data, bss). */
@@ -46,10 +48,10 @@ void rs_user_dir(char *out, size_t n) {
 }
 
 int rs_game_available(const char *data) {
-#ifdef RS_NO_GAME
-    (void)data;
-    return 0;   /* built without the recompiled code */
-#endif
+    return rs_game_files_available(data) && rs_code_available(data);
+}
+
+int rs_game_files_available(const char *data) {
     char p[1100];
     image_path(p, sizeof p, data);
     SDL_PathInfo info;
@@ -103,7 +105,7 @@ static int SDLCALL boot_thread(void *unused) {
         else { rs_user_dir(dir, sizeof dir); SDL_strlcat(dir, "savedata", sizeof dir); }
         psp_savedata_set_root(dir);
     }
-    psp_recomp_register();
+    g_register();
     fprintf(stderr, "ReShadows: entry 0x%08X, %d constructors\n", m.entry, m.nctors);
     psp_module_start_args(&m, "disc0:/PSP_GAME/SYSDIR/EBOOT.BIN");
     for (;;) psp_threadman_yield(); /* the game's own threads do the rest */
@@ -424,6 +426,7 @@ void rs_game_set_prompts(const char *const labels[7], const char *font_path) {
 static void gl_setup(void);
 int rs_game_start(const char *data) {
     if (SDL_GetAtomicInt(&g_running)) return 0;
+    if (!g_register && !(g_register = rs_code_load(data))) return -1;
     if (!g_pmx) g_pmx = SDL_CreateMutex();
     psp_io_set_read_hook(text_read);
     audio_open();

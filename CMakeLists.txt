@@ -26,34 +26,38 @@ FetchContent_Declare(SDL3
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(SDL3)
 
-# Generated C from the user's BOOT.BIN (scripts/gen.ps1). Never committed.
-set(RS_GEN_DIR "${PROJECT_BINARY_DIR}/gen" CACHE PATH "generated C directory")
-file(GLOB RS_GEN_SRCS CONFIGURE_DEPENDS "${RS_GEN_DIR}/ts_*.c")
-
-if(RS_GEN_SRCS)
-    # the generated corpus is huge: build it once as its own library
-    add_library(rs_game STATIC ${RS_GEN_SRCS})
-    target_link_libraries(rs_game PRIVATE psprecomp)
-    if(MSVC)
-        target_compile_options(rs_game PRIVATE /W0 /O1 /MP)
-    else()
-        target_compile_options(rs_game PRIVATE -w -O1)
+# The game's code is not built here: the launcher makes it on the player's PC (src/platform/build.c) with what is in
+# gamecode/. RS_CODE_ID changes when anything that shapes the result does, and then players' copies are made again.
+file(GLOB RS_CODE_INPUTS CONFIGURE_DEPENDS
+    third_party/psprecomp/tools/allegrexrecomp/*.c third_party/psprecomp/tools/allegrexrecomp/*.h
+    gamecode/* gamecode/include/*)
+list(APPEND RS_CODE_INPUTS "${PROJECT_SOURCE_DIR}/config/hints.toml" "${PROJECT_SOURCE_DIR}/src/platform/build.c")
+set(RS_CODE_HEADERS cpu.h mem.h dispatch.h recomp_rt.h vfpu.h hle.h)
+foreach(h ${RS_CODE_HEADERS})
+    list(APPEND RS_CODE_INPUTS "${PROJECT_SOURCE_DIR}/third_party/psprecomp/include/psprecomp/${h}")
+endforeach()
+set(RS_CODE_TEXT "")
+foreach(f ${RS_CODE_INPUTS})
+    if(NOT IS_DIRECTORY "${f}")
+        file(READ "${f}" t)
+        string(REPLACE "\r" "" t "${t}")        # the same on every checkout
+        string(SHA256 t "${t}")
+        string(APPEND RS_CODE_TEXT "${t}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${f}")
     endif()
-else()
-    # CI and fresh clones: the launcher alone, so every platform still builds.
-    message(STATUS "ReShadows: no generated C in ${RS_GEN_DIR} -- building the launcher only")
-    add_library(rs_game STATIC src/platform/nogame.c)
-    target_compile_definitions(rs_game PUBLIC RS_NO_GAME=1)
-endif()
+endforeach()
+string(SHA256 RS_CODE_ID "${RS_CODE_TEXT}")
+string(SUBSTRING "${RS_CODE_ID}" 0 12 RS_CODE_ID)
+file(STRINGS gamecode/exports.def RS_EXPORTS REGEX "^    ")
 
 add_executable(reshadows WIN32
     src/platform/app.c src/platform/uinput.c src/platform/uiscript.c src/platform/game.c src/platform/input.c src/platform/text.c src/platform/i18n.c
-    src/platform/prepare.c
+    src/platform/prepare.c src/platform/build.c
     # psprecomp's ISO9660 and PRX relocation, for preparing from the player's ISO
     third_party/psprecomp/tools/allegrexrecomp/container.c
     third_party/psprecomp/tools/allegrexrecomp/decode.c)
 target_include_directories(reshadows PRIVATE third_party/stb third_party/psprecomp/tools/allegrexrecomp)
-target_compile_definitions(reshadows PRIVATE RS_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(reshadows PRIVATE RS_VERSION="${PROJECT_VERSION}" RS_CODE_ID="${RS_CODE_ID}")
 if(MSVC)
     target_compile_definitions(reshadows PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
@@ -62,10 +66,31 @@ if(WIN32)
     # the icon, and a manifest that makes UTF-8 the code page: fopen() then takes any player's path
     target_sources(reshadows PRIVATE packaging/windows/reshadows.rc packaging/windows/reshadows.manifest)
 endif()
-target_link_libraries(reshadows PRIVATE rs_game psprecomp SDL3::SDL3-static)
-if(UNIX AND NOT APPLE)
-    target_link_options(reshadows PRIVATE -rdynamic)   # function names in the crash backtrace (reshadows.log)
+target_link_libraries(reshadows PRIVATE psprecomp SDL3::SDL3-static)
+# The game's library calls the runtime inside this program: keep and export what it uses.
+if(WIN32)
+    target_sources(reshadows PRIVATE gamecode/exports.def)
+else()
+    set_target_properties(reshadows PROPERTIES ENABLE_EXPORTS ON)   # also names in the crash backtrace
+    foreach(e ${RS_EXPORTS})
+        string(REGEX MATCH "psp_[a-z0-9_]+" e "${e}")
+        target_link_options(reshadows PRIVATE "LINKER:-u,$<$<BOOL:${APPLE}>:_>${e}")
+    endforeach()
 endif()
+set(RS_KIT $<TARGET_FILE_DIR:reshadows>/gamecode)
+add_dependencies(reshadows allegrexrecomp)
+set(RS_KIT_FILES config/hints.toml gamecode/module.c)
+if(WIN32)
+    list(APPEND RS_KIT_FILES $<TARGET_LINKER_FILE:reshadows>)
+    set_target_properties(reshadows PROPERTIES ENABLE_EXPORTS ON)
+endif()
+list(TRANSFORM RS_CODE_HEADERS PREPEND "${PROJECT_SOURCE_DIR}/third_party/psprecomp/include/psprecomp/" OUTPUT_VARIABLE RS_KIT_HEADERS)
+add_custom_command(TARGET reshadows POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${RS_KIT}/include/psprecomp
+    COMMAND ${CMAKE_COMMAND} -E copy ${RS_KIT_FILES} $<TARGET_FILE:allegrexrecomp> ${RS_KIT}
+    COMMAND ${CMAKE_COMMAND} -E copy_directory gamecode/include ${RS_KIT}/include
+    COMMAND ${CMAKE_COMMAND} -E copy ${RS_KIT_HEADERS} ${RS_KIT}/include/psprecomp
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 add_custom_command(TARGET reshadows POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:reshadows>/assets)
 
