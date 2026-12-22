@@ -245,63 +245,88 @@ static int prompt_symbol(const uint32_t *px, int box[4]) {
 }
 
 /* ---- button names in the texts ----------------------------------------------
- * The guide's sentences name a button with one character: "Press the × button". The texts are UTF-16, read once in one
- * block that stays where it is, so each of those characters is remembered and rewritten when the labels change. A label
- * longer than one character ("R4") does not fit: the PSP symbol stays. */
-#define TEXT_SYMS 1024
-static const uint16_t TEXT_CH[4] = { 0x00D7, 0x25CB, 0x25A1, 0x25B3 };   /* in SYM_ order: × ○ □ △ */
-static struct { uint32_t addr; uint16_t now; uint8_t sym; } g_tsym[TEXT_SYMS];
-static int g_tsym_n;
+ * The guide's sentences name the buttons: "Press the × button", "Hold the L button". Each language is one file, read in
+ * one go: a count, then from byte 16 one 16-byte entry per sentence whose first word is its offset from the start of the
+ * file, then the sentences, UTF-16 and packed. A name can be longer than what it replaces ("LB"), so the sentences that
+ * name a button are written anew in RAM the game never uses, and their offsets point there. The game keeps the addresses
+ * it looked up, so each sentence has a place of its own, with room for the longest labels, and is rewritten there. */
+#define TEXT_MAX 256                       /* sentences that name a button; 95 at most in the European files */
+#define TEXT_AREA 0x08200000u              /* the PSP keeps its system here */
+#define TEXT_AREA_SIZE 0x40000u
+static struct { uint32_t at, room; uint16_t *orig; } g_text[TEXT_MAX];     /* at: in the area; room: bytes */
+static int g_text_n;
 
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
-static uint16_t text_label(int sym) {      /* with g_pmx held */
-    const char *l = g_plabel[sym];
-    return l[0] > 0x20 && !l[1] ? (uint16_t)l[0] : TEXT_CH[sym];
-}
-static int text_sym(uint16_t c) { for (int i = 0; i < 4; i++) if (c == TEXT_CH[i]) return i; return -1; }
-static int is_text(uint16_t c) { return (c >= 0x20 && c < 0x250) || c == '\n' || c == 0x2019 || text_sym(c) >= 0; }
+static uint32_t rd32(const uint8_t *p) { return rd16(p) | (uint32_t)rd16(p + 2) << 16; }
+static void wr32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> 8 * i); }
 
-/* Up to 4 characters on one side, as far as the end of the string: how many, or -1 if they are not text. */
-static int text_side(const uint8_t *d, uint32_t n, uint32_t i, int step) {
-    int k = 0;
-    for (int64_t j = (int64_t)i + step; k < 4 && j >= 0 && j + 1 < (int64_t)n; j += step, k++) {
-        const uint16_t c = rd16(d + j);
-        if (!c) break;
-        if (!is_text(c)) return -1;
+static int is_letter(uint16_t c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0xC0 && c < 0x250); }
+/* Which button the character at s[i] names, or -1. L and R only when they stand alone or in the German "L-Taste": not
+ * "L'ombra", nor the stammered "R-Rikimaru". */
+static int text_sym(const uint16_t *s, int i) {
+    switch (s[i]) {
+    case 0x00D7: return SYM_CROSS;
+    case 0x25CB: return SYM_CIRCLE;
+    case 0x25A1: return SYM_SQUARE;
+    case 0x25B3: return SYM_TRIANGLE;
+    case 'L': case 'R': break;
+    default: return -1;
     }
-    return k;
+    const uint16_t b = i ? s[i - 1] : ' ', a = s[i + 1];
+    if (is_letter(b) || b == '\'' || b == 0x2019 || b == '.' || b == '-') return -1;
+    if (is_letter(a) || a == '\'' || a == 0x2019 || a == '.' || (a == '-' && s[i + 2] != 'T')) return -1;
+    return s[i] == 'L' ? SYM_L : SYM_R;
+}
+
+/* Write every sentence with the present labels. With g_pmx held. */
+static void text_relabel(void) {
+    uint8_t *area = psp_mem_ptr(TEXT_AREA, TEXT_AREA_SIZE);
+    for (int i = 0; area && i < g_text_n; i++) {
+        const uint16_t *s = g_text[i].orig;
+        uint8_t *o = area + g_text[i].at, *end = o + g_text[i].room;
+        for (int k = 0; s[k]; k++) {
+            const int sym = text_sym(s, k);
+            const char *l = sym >= 0 ? g_plabel[sym] : "";
+            int ascii = *l != 0;
+            for (const char *c = l; *c; c++) if (*c <= ' ' || *c > '~') ascii = 0;
+            if (ascii) for (; *l; l++) { *o++ = (uint8_t)*l; *o++ = 0; }
+            else { *o++ = (uint8_t)s[k]; *o++ = (uint8_t)(s[k] >> 8); }
+        }
+        memset(o, 0, (size_t)(end - o));
+    }
+}
+
+static void text_forget(void) {
+    for (int i = 0; i < g_text_n; i++) SDL_free(g_text[i].orig);
+    g_text_n = 0;
 }
 
 static void text_read(uint32_t addr, uint8_t *d, uint32_t n) {
-    if (addr & 1) return;
+    if (n < 32 || (addr & 3)) return;
+    const uint32_t count = rd32(d), first = 16 * (count + 1);
+    if (!count || count > 20000 || first >= n || rd32(d + 16) != first || rd32(d + 4) || rd16(d + n - 2)) return;
     SDL_LockMutex(g_pmx);
-    int kept = 0;                                         /* what this block overwrites is gone */
-    for (int i = 0; i < g_tsym_n; i++) if (g_tsym[i].addr < addr || g_tsym[i].addr >= addr + n) g_tsym[kept++] = g_tsym[i];
-    g_tsym_n = kept;
-    for (uint32_t i = 0; i + 1 < n && g_tsym_n < TEXT_SYMS; i += 2) {
-        const int s = text_sym(rd16(d + i));
-        if (s < 0) continue;
-        const int l = text_side(d, n, i, -2), r = text_side(d, n, i, 2);
-        if (l < 0 || r < 0 || l + r < 4) continue;
-        const uint16_t c = text_label(s);
-        g_tsym[g_tsym_n].addr = addr + i; g_tsym[g_tsym_n].sym = (uint8_t)s; g_tsym[g_tsym_n].now = c;
-        g_tsym_n++;
+    text_forget();
+    uint32_t at = 0;
+    for (uint32_t i = 1; i <= count && g_text_n < TEXT_MAX; i++) {
+        const uint32_t o = rd32(d + 16 * i);
+        if (o < first || o >= n || (o & 1)) continue;
+        int len = 0, names = 0;
+        while (rd16(d + o + 2 * len)) len++;               /* the file ends with a 0 */
+        uint16_t *s = (uint16_t *)SDL_calloc(len + 2, sizeof *s);
+        if (!s) break;
+        for (int k = 0; k < len; k++) s[k] = rd16(d + o + 2 * k);
+        for (int k = 0; k < len; k++) names += text_sym(s, k) >= 0;
+        const uint32_t room = 2 * (uint32_t)(len + 1 + names * (int)sizeof g_plabel[0]);
+        if (!names || at + room > TEXT_AREA_SIZE) { SDL_free(s); continue; }
+        g_text[g_text_n].at = at; g_text[g_text_n].room = room; g_text[g_text_n].orig = s;
+        g_text_n++;
+        wr32(d + 16 * i, TEXT_AREA + at - addr);           /* wraps: the game adds it to the file's address */
+        at += room;
     }
-    for (int i = kept; i < g_tsym_n; i++) {               /* after the search, which looks at the original characters */
-        const uint32_t o = g_tsym[i].addr - addr;
-        d[o] = (uint8_t)g_tsym[i].now; d[o + 1] = (uint8_t)(g_tsym[i].now >> 8);
-    }
+    fprintf(stderr, "texts: %u sentences, %d name a button\n", count, g_text_n);
+    text_relabel();
     SDL_UnlockMutex(g_pmx);
-}
-
-static void text_relabel(void) {           /* with g_pmx held */
-    for (int i = 0; i < g_tsym_n; i++) {
-        uint8_t *p = psp_mem_ptr(g_tsym[i].addr, 2);
-        const uint16_t c = text_label(g_tsym[i].sym);
-        if (!p || rd16(p) != g_tsym[i].now) continue;     /* the memory holds something else now */
-        p[0] = (uint8_t)c; p[1] = (uint8_t)(c >> 8);
-        g_tsym[i].now = c;
-    }
 }
 
 /* Runs on the GE thread, once per texture until the labels change. */

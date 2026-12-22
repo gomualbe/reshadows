@@ -158,8 +158,8 @@ static void update_prompts(void) {
                  : !SDL_strcmp(force, "psp") ? RS_PAD_PLAYSTATION : f;
     const char *labels[7] = { 0 };
     static char up[7][8];
-    if (f != RS_PAD_PLAYSTATION)
-        for (int i = 0; i < 7; i++) {
+    if (!force || f != RS_PAD_PLAYSTATION)            /* a PlayStation pad has the PSP's symbols, but L1 and R1 */
+        for (int i = f == RS_PAD_PLAYSTATION ? 5 : 0; i < 7; i++) {
             const rs_binding *b = rs_input_binds(ACT[i]);
             for (int k = 0; k < RS_BINDS_PER_ACTION; k++) {
                 const int key = b[k].kind == RS_BIND_KEY;

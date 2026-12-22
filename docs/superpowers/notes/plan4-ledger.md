@@ -51,4 +51,8 @@
   - Sound: the game queues at most two buffers, and time lost was never made up. 55 s of play in WSL with a dummy device: a
     playing channel ran dry 150 times (252 on two cores), now 1 to 3. The log says when it happens. Costs 60 ms of delay.
   - Sword: as in the original from power-on. Rikimaru finds it in the second area (ruling above).
+- 2026-12-22 "L" and "R" in the guide's sentences follow the controller too (LB, L1, Q). Each language is one file with a table
+  of offsets, so the sentences that name a button are rewritten in RAM the game never uses and the table points there. The game
+  looks addresses up when a mission loads: a sentence must keep its place. This replaces the search for symbols in every file
+  read, which could also have matched data that is not text.
 - Next: the user plays mission 1 on the Deck; then mission 2.
