@@ -97,3 +97,7 @@ Release packages carry the part of llvm-mingw 20261202 (https://github.com/mstor
 compiles C, unmodified, in `gamecode/cc`. The launcher runs it once to build the game's code on the player's PC. Its
 license is in `gamecode/cc/LICENSE.TXT`. It is not part of this repository.
 Source: https://github.com/llvm/llvm-project.
+
+## Icon
+The icon (`assets/icon.png`, `packaging/windows/reshadows.ico`) shows a character of Tenchu, which belongs to its owners.
+It is not covered by this project's MIT license.

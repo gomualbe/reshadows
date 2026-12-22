@@ -1244,6 +1244,13 @@ int main(int argc, char **argv) {
                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_FULLSCREEN);
     A.r = SDL_CreateRenderer(A.win, NULL);
     if (!A.win || !A.r) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+#ifndef _WIN32                  /* on Windows the window takes the program's own icon */
+    char icon[1200];
+    SDL_snprintf(icon, sizeof icon, "%sassets/icon.png", SDL_GetBasePath());
+    SDL_Surface *ic = SDL_LoadPNG(icon);
+    if (!ic || !SDL_SetWindowIcon(A.win, ic)) fprintf(stderr, "icon: %s\n", SDL_GetError());
+    SDL_DestroySurface(ic);
+#endif
     SDL_SetRenderVSync(A.r, 1);
     SDL_SetRenderDrawBlendMode(A.r, SDL_BLENDMODE_BLEND);
     SDL_HideCursor();
