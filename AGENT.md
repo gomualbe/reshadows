@@ -23,7 +23,15 @@ Project documents: `docs/superpowers/` (specs, plans, notes). Read `notes/plan4-
   labels follow the pad family (Xbox / PlayStation / Nintendo / Steam Deck incl. L4 L5 R4 R5).
 - game.c: loads the relocated image, runs the game on a "psp-boot" thread; frames via
   psp_display_read, input via psp_ctrl_set. The toolkit's Win32 window is no longer used.
+- rs_user_dir() (game.c) is the one place that decides where settings, controls, saves and the log go:
+  the per-user folder, or `<RECOMPLAUNCHER_DATA>/user/` under RecompLauncher. Never write anywhere else.
+- `--prepare ISO --data DIR` is RecompLauncher's setup step: `progress` and `wrong-input` lines on stdout.
 - text.c: stb_truetype (public domain/MIT) + Inter (OFL, assets/fonts).
+
+## Packages
+`recomplauncher.json`, `packaging/README.txt`, `scripts/package.py` (Windows zip, game-data check) and
+`scripts/package-linux.sh` (tar.xz and AppImage of one folder). Output in `dist/`. The version is the one in
+`CMakeLists.txt`. Packages are made on a machine that has the game, never in CI.
 
 ## Rules
 - License MIT. No GPL code (PPSSPP/JPCSP only as an external oracle, never copied).

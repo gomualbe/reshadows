@@ -22,6 +22,20 @@
 static SDL_AtomicInt g_pct = { -1 };
 int rs_prepare_progress(void) { return SDL_GetAtomicInt(&g_pct); }
 
+static int g_print;
+void rs_prepare_print_progress(int on) { g_print = on; }
+
+static void set_pct(int pct) {
+    if (SDL_SetAtomicInt(&g_pct, pct) == pct || !g_print) return;
+    printf("progress %.2f Copying the game's files\n", pct / 100.0);
+    fflush(stdout);
+}
+
+static int wrong(char *err, size_t n, const char *msg) {
+    SDL_snprintf(err, n, "%s", msg);
+    return RS_PREPARE_WRONG_FILE;
+}
+
 static int fail(char *err, size_t n, const char *msg) {
     SDL_snprintf(err, n, "%s", msg);
     return -1;
@@ -41,18 +55,18 @@ static int copy_extent(FILE *iso, const iso_entry *e, const char *dst, uint64_t 
         if (got != want || fwrite(buf, 1, got, o) != got) { fclose(o); return -1; }
         left -= (uint32_t)got;
         *done += got;
-        SDL_SetAtomicInt(&g_pct, (int)(*done * 95 / (total ? total : 1)));
+        set_pct((int)(*done * 95 / (total ? total : 1)));
     }
     return fclose(o) == 0 ? 0 : -1;
 }
 
 int rs_prepare(const char *iso_path, const char *data, char *err, size_t errn) {
-    SDL_SetAtomicInt(&g_pct, 0);
+    set_pct(0);
     FILE *iso = fopen(iso_path, "rb");
     if (!iso) return fail(err, errn, "Impossibile aprire il file ISO.");
 
     int n = iso_list(iso, NULL, 0);
-    if (n <= 0) { fclose(iso); return fail(err, errn, "Il file non è un'immagine ISO valida."); }
+    if (n <= 0) { fclose(iso); return wrong(err, errn, "Il file non è un'immagine ISO valida."); }
     iso_entry *ents = calloc((size_t)n, sizeof *ents);
     if (!ents) { fclose(iso); return fail(err, errn, "Memoria insufficiente."); }
     n = iso_list(iso, ents, n);
@@ -71,7 +85,7 @@ int rs_prepare(const char *iso_path, const char *data, char *err, size_t errn) {
     }
     if (!ok_id) {
         free(ents); fclose(iso);
-        return fail(err, errn, "Questa non è Tenchu: Shadow Assassins europea (ULES01237).");
+        return wrong(err, errn, "Questa non è Tenchu: Shadow Assassins europea (ULES01237).");
     }
 
     char path[1400];
@@ -94,21 +108,21 @@ int rs_prepare(const char *iso_path, const char *data, char *err, size_t errn) {
     /* BOOT.BIN -> boot_reloc.elf */
     SDL_snprintf(path, sizeof path, "%s/disc/PSP_GAME/SYSDIR/BOOT.BIN", data);
     psp_blob b = {0};
-    if (psp_blob_read(path, &b) != 0) return fail(err, errn, "BOOT.BIN mancante nell'immagine.");
+    if (psp_blob_read(path, &b) != 0) return wrong(err, errn, "BOOT.BIN mancante nell'immagine.");
     elf_info e;
     uint8_t *img = NULL;
     size_t img_sz = 0;
     if (b.size < 4 || memcmp(b.data, "\x7F" "ELF", 4) != 0 || elf_parse(b.data, b.size, &e) != 0 ||
         prx_relocate(b.data, b.size, &e, RS_RELOC_AT, &img, &img_sz) != 0) {
         psp_blob_free(&b);
-        return fail(err, errn, "BOOT.BIN non riconosciuto.");
+        return wrong(err, errn, "BOOT.BIN non riconosciuto.");
     }
     psp_blob_free(&b);
     SDL_snprintf(path, sizeof path, "%s/boot_reloc.elf", data);
     const bool wrote = SDL_SaveFile(path, img, img_sz);
     free(img);
     if (!wrote) return fail(err, errn, "Scrittura di boot_reloc.elf non riuscita.");
-    if (!rs_game_available(data)) return fail(err, errn, "Versione del gioco diversa da quella supportata.");
-    SDL_SetAtomicInt(&g_pct, 100);
+    if (!rs_game_available(data)) return wrong(err, errn, "Versione del gioco diversa da quella supportata.");
+    set_pct(100);
     return 0;
 }

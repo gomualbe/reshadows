@@ -33,6 +33,18 @@ static void image_path(char *out, size_t n, const char *data) {
     snprintf(out, n, "%s/boot_reloc.elf", data);
 }
 
+void rs_user_dir(char *out, size_t n) {
+    const char *rl = SDL_getenv("RECOMPLAUNCHER_DATA");
+    if (rl && *rl) {
+        SDL_snprintf(out, n, "%s/user/", rl);
+        SDL_CreateDirectory(out);
+        return;
+    }
+    char *pref = SDL_GetPrefPath("gomualbe", "ReShadows");
+    SDL_strlcpy(out, pref ? pref : "", n);
+    SDL_free(pref);
+}
+
 int rs_game_available(const char *data) {
 #ifdef RS_NO_GAME
     (void)data;
@@ -86,10 +98,9 @@ static int SDLCALL boot_thread(void *unused) {
     psp_io_set_root(g_data);   /* disc0:/X maps to <data>/disc/X */
     {   /* saves live with the user's settings, never beside the game data */
         const char *env = getenv("RS_SAVE_DIR");
-        char *pref = env ? NULL : SDL_GetPrefPath("gomualbe", "ReShadows");
         char dir[1024];
-        SDL_snprintf(dir, sizeof dir, "%s%s", env ? env : (pref ? pref : ""), env ? "" : "savedata");
-        SDL_free(pref);
+        if (env) SDL_strlcpy(dir, env, sizeof dir);
+        else { rs_user_dir(dir, sizeof dir); SDL_strlcat(dir, "savedata", sizeof dir); }
         psp_savedata_set_root(dir);
     }
     psp_recomp_register();

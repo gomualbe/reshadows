@@ -9,6 +9,10 @@ Things seen but not fixed. Remove an entry in the commit that fixes it.
 | Renderer | The software renderer shows thin dark seams on the ground; the GPU one does not | seen 2026-12-22, cause unknown |
 | Game | Walking into the first guard with the stick only, Rikimaru is killed (seen 2026-12-19). Attacked from behind, the guard dies as in the footage; the stick-only case was not compared | video `T_TXBKyM95Y` |
 | Prompts | The D-pad and stick icons are not replaced, so keyboard players see the PSP's | `PROMPT_TEX` in `game.c` |
+| Prompts | The guide's sentences still say "tasto R" while the icon shows the player's own button | mission 1 tips |
+| Launcher | Menus and setup errors are only in Italian, also when RecompLauncher shows them | `app.c`, `prepare.c` |
+| Setup | Only `.iso` is read. RecompLauncher's standards ask PSP recomps for CHD and CSO too | its `DEVELOPERS.md` |
+| Package | The Linux build needs glibc 2.38; building in `ubuntu:22.04` would lower it. No Mac package exists | `scripts/package-linux.sh` |
 | VFPU | `cos` of an exact quarter turn gives about -4e-8, not 0 | `src/vfpu.c` |
 | VFPU | About 1340 words are emitted as unimplemented. They look like data, and none was seen to run | generated C |
 | Movies | `mpeg.c` keeps global state that ring-buffer callbacks and create/delete could race on | code review |

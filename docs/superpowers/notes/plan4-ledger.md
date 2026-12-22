@@ -13,4 +13,9 @@
 - 2026-12-22 button prompts. The replaced icons lost their transparency (black box), and only 8 of the 32 face and shoulder
   textures were known, so most prompts kept the PSP symbol. All hashes were computed from the icon table in guest RAM
   (0x340 apart, own palette and shared highlight palette) and checked against the ones seen in play.
-- Next: task 2 from the garden: hide in the bush, second guard. The user's test on the Steam Deck is still open.
+- 2026-12-22 task 2, garden: right-hand bush, then left and forward hayate between the bushes, then the stealth kill of the
+  second guard from behind, unseen. Done twice from slightly different angles.
+- 2026-12-22 README, supporters, contributors, RecompLauncher manifest and packages. All user files now follow
+  `RECOMPLAUNCHER_DATA`. The Windows program no longer needs the Visual C++ redistributable. From the unpacked zip, in a
+  path with spaces and accents, the manifest's setup and play commands work; RecompLauncher itself was not used.
+- Next: task 2 after the second guard. Being detected has not been tried. The user's test on the Steam Deck is still open.

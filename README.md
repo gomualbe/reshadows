@@ -1,18 +1,99 @@
-# ReShadows
+# ReShadows: Tenchu, Shadow Assassins on your PC
 
-Native PC port of **Tenchu: Shadow Assassins** (PSP, ULES01237) by static recompilation —
-Windows, Linux (Steam Deck) and macOS. Built on [psprecomp](https://github.com/sp00nznet/psprecomp) (MIT).
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support%20the%20project-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/gomualbe)
+[![Latest release](https://img.shields.io/github/v/release/gomualbe/reshadows?include_prereleases&label=download)](https://github.com/gomualbe/reshadows/releases)
 
-> Status: **early bring-up.** The recompiled game boots its main thread, allocates memory and
-> starts its worker threads. Nothing is drawn yet.
+**ReShadows** runs **Tenchu: Shadow Assassins** (PSP, Europe) natively on Steam Deck, Linux and Windows. It is
+a static recompilation: the game's code is translated to C and compiled for your computer, not emulated.
+Bring your own copy of the game, open the launcher, and play.
 
-No game data is included: you need your own copy of the European UMD (ULES01237) as an ISO.
+> **Like the project?** It is free and made in my spare time. A coffee on
+> [Ko-fi](https://ko-fi.com/gomualbe) keeps it going. Thank you to our [supporters](SUPPORTERS.md)!
 
-Planned:
-- Full-screen launcher that starts the game in the same window (no external renderer app)
-- Any controller (SDL3), full remapping including Steam Deck back buttons, and in-game
-  button prompts that match your pad (Xbox / PlayStation / Nintendo / Steam Deck)
-- Higher internal resolution, widescreen, 60 fps where possible
-- Distribution through recomplauncher
+> **Status: work in progress.** The game starts, plays its movies and music, and the start of the first
+> mission has been compared with footage of the original. The rest has not been checked yet, so expect bugs.
+> There is no public release yet.
 
-License: MIT. Tenchu is a trademark of its owners; this project is not affiliated with them.
+## What you get
+
+- **One window**: a full-screen launcher that starts the game inside itself.
+- **Any controller**, with every button remappable, Steam Deck back buttons (L4, L5, R4, R5) included.
+- **Button prompts that match your pad**: Xbox, PlayStation, Nintendo, Steam Deck or keyboard.
+- **Sharper 3D**: higher internal resolution and widescreen (16:9, 21:9) with the GPU renderer.
+- **The launcher works with everything**: pad, keyboard, mouse, trackpad and touch.
+- The game's five languages: English, French, German, Spanish, Italian. The launcher's own menus are in
+  Italian for now.
+
+You need your own dump of the **European** UMD (**ULES01237**) as an `.iso`. No game data is included, and no
+other region works.
+
+## Players
+
+### Steam Deck and Linux
+
+1. Get `ReShadows-v<version>-Linux-x64.AppImage` and make it executable (Properties > Permissions).
+2. Open it. On Steam Deck you can add it to Steam as a non-Steam game.
+3. Choose **Gioca** (Play) and pick your `.iso`. The first time, the game's files are copied from it.
+
+The AppImage needs glibc 2.38 or later (SteamOS 3.7, Ubuntu 24.04, or newer).
+
+### Windows
+
+1. Get `ReShadows-v<version>-Windows-x64.zip` and unzip it anywhere you can write.
+2. Open `reshadows.exe`.
+3. Choose **Gioca** (Play) and pick your `.iso`.
+
+### macOS
+
+The launcher and the runtime build on macOS and are tested on every change, but no Mac package has been made
+and the game has not been tried there.
+
+### RecompLauncher
+
+Every package ships `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install it, check
+your copy, set the game up and back up your saves.
+
+Controls, data folders and troubleshooting are in [packaging/README.txt](packaging/README.txt), also inside every
+package.
+
+## Credits
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md). ReShadows stands on
+[psprecomp](https://github.com/sp00nznet/psprecomp) (MIT) by sp00nznet.
+
+License: [MIT](LICENSE). Third-party licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Tenchu is a
+trademark of its owners; this project is not affiliated with or endorsed by them.
+
+## Developers
+
+See [AGENT.md](AGENT.md) for the rules and [docs/superpowers](docs/superpowers) for the specs, plans and open
+items.
+
+**You provide:** the game's `BOOT.BIN`, from your own `.iso`. The C generated from it is never committed, so
+a fresh clone builds the launcher without the game.
+
+**Build on Windows** (Visual Studio 2022 with clang-cl, CMake, Ninja):
+
+```
+python tools/reshadows_tools/iso.py your.iso work/disc
+scripts\gen.cmd --base 0x08804000
+scripts\vsenv.cmd cmake -S . -B build/win -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+scripts\vsenv.cmd cmake --build build/win
+```
+
+**Build on Linux** (clang, CMake, Ninja): `scripts/build-linux.sh`.
+
+**Music and movies** need an LGPL shared build of FFmpeg 8.1 in `third_party_bin/ffmpeg` (Windows) or
+`third_party_bin/ffmpeg-linux`. Without it the game is silent and skips its movies.
+
+**Package:** `python scripts/package.py` on Windows, `scripts/package-linux.sh` on Linux. Both write to `dist/`
+and refuse a package that contains game data.
+
+**Tests:**
+
+```
+cmake -S third_party/psprecomp -B build/tk -DPSPRECOMP_REAL_THREADS=ON
+cmake --build build/tk
+ctest --test-dir build/tk
+python -m unittest discover -s tests
+```

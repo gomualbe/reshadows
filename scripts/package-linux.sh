@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build and assemble build/appdir (and build/ReShadows-x86_64.AppImage if appimagetool is present).
+# Build and assemble build/appdir, then pack that one folder twice in dist/:
+# ReShadows-v<version>-Linux-x64.tar.xz and .AppImage (the latter if appimagetool is present).
 # Usage: scripts/package-linux.sh [GEN_DIR]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,18 +17,25 @@ for l in avutil.so.60 swresample.so.6 avcodec.so.62 avformat.so.62; do
 done
 cp -r assets "$AD/assets"
 ln -s ../../assets "$AD/usr/bin/assets"   # SDL_GetBasePath() = usr/bin/
-cp LICENSE THIRD_PARTY_NOTICES.md "$AD/"
+cp recomplauncher.json packaging/README.txt "$AD/"
+cp LICENSE "$AD/LICENSE.txt"
+cp THIRD_PARTY_NOTICES.md "$AD/THIRD_PARTY_NOTICES.txt"
 cp "$FF/LICENSE.txt" "$AD/FFMPEG-LICENSE.txt"
 cp packaging/linux/AppRun "$AD/AppRun"; chmod +x "$AD/AppRun"
 cp packaging/linux/reshadows.desktop packaging/linux/reshadows.png "$AD/"
 cp packaging/linux/reshadows.png "$AD/.DirIcon"
 echo "== dynamic deps"; ldd "$AD/usr/bin/reshadows" | grep -v "$AD" || true
+python3 scripts/package.py --check "$AD"
+NAME="ReShadows-v$(python3 scripts/package.py --version)-Linux-x64"
+mkdir -p dist
+tar -C build --transform "s,^appdir,$NAME," --owner=0 --group=0 -cJf "dist/$NAME.tar.xz" appdir
+echo "built dist/$NAME.tar.xz"
 TOOL=third_party_bin/appimagetool-x86_64.AppImage
 if [ -f "$TOOL" ]; then
     chmod +x "$TOOL"
-    ARCH=x86_64 "$TOOL" --appimage-extract-and-run "$AD" build/ReShadows-x86_64.AppImage
-    echo "built build/ReShadows-x86_64.AppImage"
+    ARCH=x86_64 "$TOOL" --appimage-extract-and-run "$AD" "dist/$NAME.AppImage"
+    echo "built dist/$NAME.AppImage"
 else
-    echo "AppDir ready in $AD. For the AppImage put appimagetool-x86_64.AppImage"
+    echo "For the AppImage put appimagetool-x86_64.AppImage"
     echo "(https://github.com/AppImage/appimagetool/releases, 'continuous') in third_party_bin/ and rerun."
 fi

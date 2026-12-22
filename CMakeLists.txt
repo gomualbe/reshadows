@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
-project(ReShadows C CXX)
+project(ReShadows VERSION 0.1.0 LANGUAGES C CXX)
+
+# Windows: the C runtime is linked in, so players need no Visual C++ redistributable.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
@@ -50,8 +53,14 @@ add_executable(reshadows WIN32
     third_party/psprecomp/tools/allegrexrecomp/container.c
     third_party/psprecomp/tools/allegrexrecomp/decode.c)
 target_include_directories(reshadows PRIVATE third_party/stb third_party/psprecomp/tools/allegrexrecomp)
+target_compile_definitions(reshadows PRIVATE RS_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     target_compile_definitions(reshadows PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+if(WIN32)
+    enable_language(RC)
+    # the icon, and a manifest that makes UTF-8 the code page: fopen() then takes any player's path
+    target_sources(reshadows PRIVATE packaging/windows/reshadows.rc packaging/windows/reshadows.manifest)
 endif()
 target_link_libraries(reshadows PRIVATE rs_game psprecomp SDL3::SDL3-static)
 if(UNIX AND NOT APPLE)

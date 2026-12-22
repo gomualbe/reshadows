@@ -12,20 +12,63 @@
       "formats": [
         {
           "type": "file",
-          "extensions": ["iso"]
+          "extensions": [
+            "iso"
+          ]
         }
-      ]
+      ],
+      "check": {
+        "iso9660": "UMD_DATA.BIN"
+      }
     }
   ],
   "prepare": {
-    "program": ["reshadows.exe", "ReShadows.app/Contents/MacOS/reshadows", "reshadows"],
-    "args": ["--prepare", "{input:game}", "--data", "{data}"],
+    "program": [
+      "reshadows.exe",
+      "ReShadows-x86_64.AppImage",
+      "AppRun"
+    ],
+    "args": [
+      "--prepare",
+      "{input:game}",
+      "--data",
+      "{data}"
+    ],
     "label": "Checking your copy and setting up the game",
-    "done": ["{data}/boot_reloc.elf"]
+    "done": [
+      "{data}/boot_reloc.elf"
+    ]
   },
   "start": {
-    "program": ["reshadows.exe", "ReShadows.app/Contents/MacOS/reshadows", "reshadows"],
-    "args": ["--data", "{data}"]
+    "program": [
+      "reshadows.exe",
+      "ReShadows-x86_64.AppImage",
+      "AppRun"
+    ],
+    "args": [
+      "--data",
+      "{data}",
+      "--screen",
+      "game"
+    ]
+  },
+  "saves": [
+    "{data}/user/savedata"
+  ],
+  "folders": {
+    "logs": [
+      {
+        "path": "{data}/user"
+      }
+    ]
+  },
+  "system": {
+    "windows": {
+      "version": "10.0.18362"
+    },
+    "linux": {
+      "glibc": "2.38"
+    }
   },
   "exit_codes": {
     "0": "ok"

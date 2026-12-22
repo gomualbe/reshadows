@@ -2,7 +2,13 @@
 #ifndef RS_GAME_H
 #define RS_GAME_H
 
+#include <stddef.h>
 #include <stdint.h>
+
+/* Folder of the player's own files (settings, controls, savedata/, log), with a trailing slash.
+ * RecompLauncher names one data folder in RECOMPLAUNCHER_DATA: then it is <that>/user/.
+ * Otherwise the system's per-user folder. The folder is created. */
+void rs_user_dir(char *out, size_t n);
 
 /* data_dir holds boot_reloc.elf and disc/ (made by the prepare step). */
 int  rs_game_available(const char *data_dir);

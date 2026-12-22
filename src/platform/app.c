@@ -18,7 +18,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#include <io.h>
+#else
 #include <unistd.h>
 #include <signal.h>
 #include <fcntl.h>
@@ -569,7 +571,7 @@ static void choose_iso(void) {
 static void draw_main(int w, int h) {
     float u = A.u;
     (void)h;
-    rs_text(A.f_small, 110 * u, 120 * u, "STATIC RECOMPILATION  ·  v0.1", C_FAINT);
+    rs_text(A.f_small, 110 * u, 120 * u, "STATIC RECOMPILATION  ·  v" RS_VERSION, C_FAINT);
     rs_text(A.f_title, 104 * u, 160 * u, "ReShadows", C_TEXT);
     rs_text(A.f_small, 110 * u, 300 * u, "Tenchu: Shadow Assassins  ·  ULES01237", C_DIM);
     draw_menu(100 * u, 420 * u, 640 * u, main_items, MAIN_N, A.sel);
@@ -1106,6 +1108,10 @@ static void default_paths(int argc, char **argv) {
         }
     }
 #endif
+    {   /* RecompLauncher's one data folder wins; --data below names the same one */
+        const char *rl = SDL_getenv("RECOMPLAUNCHER_DATA");
+        if (rl && *rl) SDL_strlcpy(A.data, rl, sizeof A.data);
+    }
     snprintf(A.fonts, sizeof A.fonts, "%sassets/fonts", base ? base : "");
     for (int i = 1; i + 1 < argc; i++) {
         if (!strcmp(argv[i], "--data")) SDL_strlcpy(A.data, argv[i + 1], sizeof A.data);
@@ -1122,20 +1128,25 @@ static void default_paths(int argc, char **argv) {
             if (!strcmp(argv[i + 1], "audio")) { A.scr = SCR_SETTINGS; A.set_page = 1; }
         }
     }
-    char *pref = SDL_GetPrefPath("gomualbe", "ReShadows");
-    snprintf(A.cfg, sizeof A.cfg, "%scontrols.cfg", pref ? pref : "");
-    snprintf(A.settings, sizeof A.settings, "%ssettings.cfg", pref ? pref : "");
-    SDL_free(pref);
+    char user[1024];
+    rs_user_dir(user, sizeof user);
+    snprintf(A.cfg, sizeof A.cfg, "%scontrols.cfg", user);
+    snprintf(A.settings, sizeof A.settings, "%ssettings.cfg", user);
 }
 
 /* reshadows --prepare <iso> [--data dir]: the same preparation, headless, for
- * recomplauncher and scripts. Exit code 0 on success. */
+ * recomplauncher and scripts. Exit code 0 on success. Prints RecompLauncher's
+ * "progress <0..1> <text>" lines, and "wrong-input game <reason>" for a file that is not the game. */
 static int prepare_cli(int argc, char **argv) {
     for (int i = 1; i + 1 < argc; i++) {
         if (strcmp(argv[i], "--prepare")) continue;
         default_paths(argc, argv);
         char err[256];
-        if (rs_prepare(argv[i + 1], A.data, err, sizeof err) != 0) { fprintf(stderr, "prepare: %s\n", err); return 1; }
+        rs_prepare_print_progress(1);
+        const int rc = rs_prepare(argv[i + 1], A.data, err, sizeof err);
+        if (rc == RS_PREPARE_WRONG_FILE) printf("wrong-input game %s\n", err);
+        fflush(stdout);
+        if (rc != 0) { fprintf(stderr, "prepare: %s\n", err); return 1; }
         fprintf(stderr, "prepare: ok, game ready in %s\n", A.data);
         return 0;
     }
@@ -1164,12 +1175,10 @@ static void log_setup(void) {
     static const int sigs[] = { SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT };
     for (size_t i = 0; i < sizeof sigs / sizeof sigs[0]; i++) signal(sigs[i], crash_handler);
     if (isatty(2)) return;
-    char *pref = SDL_GetPrefPath("gomualbe", "ReShadows");
-    if (!pref) return;
-    char path[1024], old[1024];
+    char pref[900], path[1024], old[1024];
+    rs_user_dir(pref, sizeof pref);
     snprintf(path, sizeof path, "%sreshadows.log", pref);
     snprintf(old, sizeof old, "%sreshadows.old.log", pref);
-    SDL_free(pref);
     rename(path, old);
     const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) return;
@@ -1178,12 +1187,22 @@ static void log_setup(void) {
     setvbuf(stderr, NULL, _IONBF, 0);
 }
 #else
-static void log_setup(void) {}
+/* A window program has no stderr unless its parent gave it one: write the same log as elsewhere. */
+static void log_setup(void) {
+    if (_fileno(stderr) >= 0 && _get_osfhandle(_fileno(stderr)) != -1) return;
+    char pref[900], path[1024], old[1024];
+    rs_user_dir(pref, sizeof pref);
+    snprintf(path, sizeof path, "%sreshadows.log", pref);
+    snprintf(old, sizeof old, "%sreshadows.old.log", pref);
+    remove(old);
+    rename(path, old);
+    if (freopen(path, "w", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+}
 #endif
 
 int main(int argc, char **argv) {
+    { const int rc = prepare_cli(argc, argv); if (rc >= 0) return rc; }   /* before the log: its errors are for the caller */
     log_setup();
-    { const int rc = prepare_cli(argc, argv); if (rc >= 0) return rc; }
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK, "1"); /* back buttons when Steam Input is off */
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
     default_paths(argc, argv);

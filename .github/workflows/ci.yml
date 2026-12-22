@@ -28,6 +28,8 @@ jobs:
           cmake -S third_party/psprecomp -B build/tk -DCMAKE_BUILD_TYPE=Release -DPSPRECOMP_REAL_THREADS=ON
           cmake --build build/tk --config Release --parallel
           ctest --test-dir build/tk -C Release --output-on-failure
+      - name: Package tests
+        run: python3 -m unittest discover -s tests
       - name: Launcher
         run: |
           cmake -S . -B build/app -DCMAKE_BUILD_TYPE=Release
