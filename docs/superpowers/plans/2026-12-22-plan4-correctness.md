@@ -24,7 +24,11 @@ instruction, firmware call or GE command that causes it, write a test that fails
 - [ ] The user confirms on the Steam Deck
 
 ### Task 2: play mission 1 to the end
-- [ ] Guard at the gate: compare detection, hiding and a stealth kill with the footage
+- [x] Guard at the gate: tips, approach and both stealth kills match the footage
+- [x] Gate, garden, the guide's camera shots, wall hug, mind's eye
+- [x] Button prompts: all face buttons and L/R in every variant, with the original transparency
+- [ ] Detection and hiding (hayate into the bush, second guard)
+- [ ] The rest of the estate, up to the merchant
 - [ ] Guide voices play in the order the stage's event file gives
 - [ ] Results screen, save, start of mission 2
 

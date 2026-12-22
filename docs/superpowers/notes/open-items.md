@@ -4,11 +4,11 @@ Things seen but not fixed. Remove an entry in the commit that fixes it.
 
 | Area | Item | Evidence |
 |---|---|---|
-| Model | Rikimaru has no sword on his back at the start of mission 1; the longplay frame shows one. It may depend on progress in that save. Not investigated | `work/ref/m1_start_ref.png` |
 | GE | A triangle with any vertex behind the eye is dropped instead of clipped | 78 of 2782 3D draws in one frame are partly behind the eye |
 | GE | Curved patches (BEZIER, SPLINE), points and lines are not drawn | `ge.c`, `render.c` |
 | Renderer | The software renderer shows thin dark seams on the ground; the GPU one does not | seen 2026-12-22, cause unknown |
-| Game | Walking up to the first guard with the stick only, Rikimaru is killed. It may be the normal result | seen 2026-12-19 |
+| Game | Walking into the first guard with the stick only, Rikimaru is killed (seen 2026-12-19). Attacked from behind, the guard dies as in the footage; the stick-only case was not compared | video `T_TXBKyM95Y` |
+| Prompts | The D-pad and stick icons are not replaced, so keyboard players see the PSP's | `PROMPT_TEX` in `game.c` |
 | VFPU | `cos` of an exact quarter turn gives about -4e-8, not 0 | `src/vfpu.c` |
 | VFPU | About 1340 words are emitted as unimplemented. They look like data, and none was seen to run | generated C |
 | Movies | `mpeg.c` keeps global state that ring-buffer callbacks and create/delete could race on | code review |

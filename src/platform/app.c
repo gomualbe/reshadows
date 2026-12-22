@@ -148,15 +148,15 @@ static const setting SETTINGS[] = {
  * keep the original symbols. RS_PROMPTS=xbox|nintendo|psp forces a family
  * (test aid). */
 static void update_prompts(void) {
-    static const rs_action ACT[5] = { RS_ACT_CROSS, RS_ACT_CIRCLE, RS_ACT_SQUARE, RS_ACT_TRIANGLE, RS_ACT_START };
+    static const rs_action ACT[7] = { RS_ACT_CROSS, RS_ACT_CIRCLE, RS_ACT_SQUARE, RS_ACT_TRIANGLE, RS_ACT_START, RS_ACT_L, RS_ACT_R };
     rs_pad_family f = rs_input_family();
     const char *force = getenv("RS_PROMPTS");
     if (force) f = !SDL_strcmp(force, "xbox") ? RS_PAD_XBOX : !SDL_strcmp(force, "nintendo") ? RS_PAD_NINTENDO
                  : !SDL_strcmp(force, "psp") ? RS_PAD_PLAYSTATION : f;
-    const char *labels[5] = { 0 };
-    static char up[5][8];
+    const char *labels[7] = { 0 };
+    static char up[7][8];
     if (f != RS_PAD_PLAYSTATION)
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 7; i++) {
             const rs_binding *b = rs_input_binds(ACT[i]);
             for (int k = 0; k < RS_BINDS_PER_ACTION; k++) {
                 const int key = b[k].kind == RS_BIND_KEY;

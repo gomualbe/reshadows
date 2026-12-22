@@ -15,14 +15,14 @@ int  rs_game_scale(void);
 /* Frame width in pixels (480*S, or wider with the GPU renderer's widescreen "Formato"). */
 int  rs_game_width(void);
 /* Renderer for the next game start: gpu = 0 software / 1 OpenGL, scale = internal resolution multiplier (GPU only). */
-void rs_game_set_renderer(int gpu, int scale, int aspect);   /* aspect: 0 original, 1 16:9, 2 16:10, 3 21:9 */
+void rs_game_set_renderer(int gpu, int scale, int aspect);   /* aspect: 0 original, 1 16:9, 2 21:9 */
 int  rs_game_frame(uint32_t *pixels);
 void rs_game_input(uint32_t buttons, uint8_t ax, uint8_t ay);
 void rs_game_set_volume(float v);   /* 0..1, takes effect at once */
 /* In-game button prompts: the label to draw in place of the PSP cross,
- * circle, square, triangle and START (e.g. "A", "B", "X", "Y", "MENU"), or
+ * circle, square, triangle, START, L and R (e.g. "A", "B", "X", "Y", "MENU"), or
  * NULL to keep the PSP glyph. font_path is a TTF for the letters. Cheap to call with
  * unchanged labels. */
-void rs_game_set_prompts(const char *const labels[5], const char *font_path);
+void rs_game_set_prompts(const char *const labels[7], const char *font_path);
 
 #endif

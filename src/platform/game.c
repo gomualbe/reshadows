@@ -144,24 +144,35 @@ static void audio_open(void) {
 }
 
 /* ---- in-game button prompts -------------------------------------------------
- * The game draws its face-button prompts from a few small grayscale textures
- * (a ring around the PSP symbol; the square one pulses through four sizes).
- * They are found by content hash; the ring is kept and the symbol inside is
- * replaced with the label of the button bound on the controller in use. */
+ * The game draws its button prompts from small T4 textures, in a row in its
+ * memory: a 32x32 one for menus and text, and two larger ones (up, pressed) for
+ * the action prompts, which alternate. Each large one is used with its own
+ * palette or with a shared highlight palette, and the content hash covers both.
+ * The button's outline is kept and the symbol inside is replaced with the label
+ * of the control bound on the controller in use. */
 
-enum { SYM_CROSS, SYM_CIRCLE, SYM_SQUARE, SYM_TRIANGLE, SYM_START, SYM_N };
+enum { SYM_CROSS, SYM_CIRCLE, SYM_SQUARE, SYM_TRIANGLE, SYM_START, SYM_L, SYM_R, SYM_N };
 static const struct { uint32_t hash; uint8_t sym; } PROMPT_TEX[] = {
-    { 0x69E04EA5u, SYM_CROSS },
-    { 0x0BD65EC8u, SYM_CIRCLE }, { 0x0BD55EC8u, SYM_CIRCLE },   /* seen in dumps */
-    { 0x9BB28D7Eu, SYM_SQUARE }, { 0x7E8C8BAEu, SYM_SQUARE },   /* pulse frames */
-    { 0x6973E081u, SYM_SQUARE }, { 0xAC9007BDu, SYM_SQUARE },
-    { 0x883530C9u, SYM_START },                                   /* 64x32 pill */
+    /* small, highlighted;  up, highlighted;  pressed, highlighted */
+    { 0x0BD55EC8u, SYM_CIRCLE },   { 0x4A663363u, SYM_CIRCLE },   { 0xA611188Bu, SYM_CIRCLE },
+    { 0x1A847968u, SYM_CIRCLE },   { 0xAA196113u, SYM_CIRCLE },   { 0xD04DDBD1u, SYM_CIRCLE },
+    { 0x69E04EA5u, SYM_CROSS },    { 0x990DA0C8u, SYM_CROSS },    { 0x96F945D4u, SYM_CROSS },
+    { 0x9946B0C2u, SYM_CROSS },    { 0x505A8CB1u, SYM_CROSS },    { 0xA3F21B3Bu, SYM_CROSS },
+    { 0xC6D50661u, SYM_TRIANGLE }, { 0xC294BD88u, SYM_TRIANGLE }, { 0xA1A044A1u, SYM_TRIANGLE },
+    { 0x59D0AD07u, SYM_TRIANGLE }, { 0x7ADEDE90u, SYM_TRIANGLE }, { 0x5B7C9927u, SYM_TRIANGLE },
+    { 0x763482CBu, SYM_SQUARE },   { 0x8C3077F3u, SYM_SQUARE },   { 0x9BB28D7Eu, SYM_SQUARE },
+    { 0x6973E081u, SYM_SQUARE },   { 0x7E8C8BAEu, SYM_SQUARE },   { 0xAC9007BDu, SYM_SQUARE },
+    { 0x19FD5502u, SYM_L },        { 0x4CDF3D46u, SYM_L },        { 0x44C7E4AEu, SYM_L },
+    { 0xC1C90894u, SYM_L },
+    { 0xA0556DFBu, SYM_R },        { 0x8AC169B0u, SYM_R },        { 0x5F4750CBu, SYM_R },
+    { 0xF9BFF239u, SYM_R },
+    { 0x883530C9u, SYM_START },    /* 64x32 pill */
 };
 
 static SDL_Mutex *g_pmx;
 static char g_plabel[SYM_N][8];
 static char g_pfont[1024];
-#define PCACHE 32
+#define PCACHE 40       /* at least every PROMPT_TEX entry */
 static struct { uint32_t hash; uint32_t px[64 * 32]; } g_pcache[PCACHE];
 static int g_pcache_n;
 
@@ -169,6 +180,39 @@ static int prompt_sym(uint32_t hash) {
     for (size_t i = 0; i < sizeof PROMPT_TEX / sizeof PROMPT_TEX[0]; i++)
         if (PROMPT_TEX[i].hash && PROMPT_TEX[i].hash == hash) return PROMPT_TEX[i].sym;
     return -1;
+}
+
+/* The symbol inside a 32x32 button: the bright shapes that are small and near
+ * the middle, which the outline (and the button's lower edge) are not. Writes
+ * its bounding box, returns 0 when there is none. */
+static int prompt_symbol(const uint32_t *px, int box[4]) {
+    unsigned char seen[32 * 32] = {0};
+    int stack[32 * 32], found = 0;
+    for (int s = 0; s < 32 * 32; s++) {
+        if (seen[s] || (px[s] & 0xFF) < 96) continue;
+        int n = 0, x0 = 31, y0 = 31, x1 = 0, y1 = 0;
+        stack[n++] = s; seen[s] = 1;
+        while (n) {
+            const int i = stack[--n], x = i & 31, y = i >> 5;
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                const int nx = x + dx, ny = y + dy, k = ny * 32 + nx;
+                if (nx < 0 || ny < 0 || nx > 31 || ny > 31 || seen[k] || (px[k] & 0xFF) < 96) continue;
+                seen[k] = 1; stack[n++] = k;
+            }
+        }
+        const int cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        if (x1 - x0 > 13 || y1 - y0 > 13 || cx < 9 || cx > 22 || cy < 9 || cy > 22) continue;
+        if (!found) { box[0] = x0; box[1] = y0; box[2] = x1; box[3] = y1; found = 1; continue; }
+        if (x0 < box[0]) box[0] = x0;
+        if (y0 < box[1]) box[1] = y0;
+        if (x1 > box[2]) box[2] = x1;
+        if (y1 > box[3]) box[3] = y1;
+    }
+    return found;
 }
 
 /* Runs on the GE thread, once per texture until the labels change. */
@@ -183,10 +227,11 @@ static const uint32_t *prompt_override(uint32_t hash, int w, int h, const uint32
     if (!label[0]) return NULL;
     if (g_pcache_n >= PCACHE) return NULL;
     uint32_t *out = g_pcache[g_pcache_n].px;
-    unsigned char cov[64 * 32];
+    unsigned char cov[64 * 32], in[64 * 32] = {0}, txt[64 * 32] = {0};   /* in: the symbol's area */
     for (int i = 0; i < w * h; i++) cov[i] = (uint8_t)(orig[i] & 0xFF);
 #define BRIGHT(xx, yy) ((orig[(yy) * w + (xx)] & 0xFF) >= 96)
     float cap;
+    int dx = 0, dy = 0;                                    /* label centre, from the texture's */
     if (sym == SYM_START) {
         /* Pill: on each row, clear between the left and right outline strokes. */
         int rows = 0, inner_w = 0;
@@ -197,7 +242,7 @@ static const uint32_t *prompt_override(uint32_t hash, int w, int h, const uint32
             while (r >= 0 && !BRIGHT(r, y)) r--;
             while (r >= 0 && BRIGHT(r, y)) r--;
             if (r - l < 8) continue;                      /* outline's top/bottom or empty */
-            for (int x = l; x <= r; x++) cov[y * w + x] = 0;
+            for (int x = l; x <= r; x++) { cov[y * w + x] = 0; in[y * w + x] = 1; }
             rows++;
             if (r - l + 1 > inner_w) inner_w = r - l + 1;
         }
@@ -207,32 +252,44 @@ static const uint32_t *prompt_override(uint32_t hash, int w, int h, const uint32
         if (cap > fit) cap = fit;
     } else {
         if (w != 32 || h != 32) return NULL;
-        /* Inner edge of the (innermost) ring: from the centre along the middle
-         * row, past the symbol (dark or bright at the centre), the gap, to the ring. */
-        const int cy = h / 2;
-        int x = w / 2;
+        int b[4];
+        if (!prompt_symbol(orig, b)) return NULL;
+        /* Clear the symbol with its soft edge, but not the outline next to it. */
+        for (int y = b[1] - 1; y <= b[3] + 1; y++)
+            for (int x = b[0] - 1; x <= b[2] + 1; x++) {
+                const int inside = x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
+                if (inside || !BRIGHT(x, y)) { cov[y * w + x] = 0; in[y * w + x] = 1; }
+            }
+        const int cy = (b[1] + b[3]) / 2;
+        int x = b[2] + 1;
         while (x < w - 1 && !BRIGHT(x, cy)) x++;
-        while (x < w - 1 && BRIGHT(x, cy)) x++;
-        while (x < w - 1 && !BRIGHT(x, cy)) x++;
-        const float r_in = (float)(x - w / 2) - 0.5f;
+        const float r_in = (float)x - (float)(b[0] + b[2] + 1) / 2 - 0.5f;     /* room to the outline */
         if (r_in < 5.0f) return NULL;
-        for (int i = 0; i < w * h; i++) {
-            const float dx = (float)(i % w) + 0.5f - (float)w / 2, dy = (float)(i / w) + 0.5f - (float)h / 2;
-            if (dx * dx + dy * dy < r_in * r_in) cov[i] = 0;
-        }
         cap = r_in * (SDL_strlen(label) > 1 ? 0.75f : 1.05f);
+        dx = (b[0] + b[2] + 1) / 2 - w / 2;
+        dy = (b[1] + b[3] + 1) / 2 - h / 2;
     }
 #undef BRIGHT
-    if (rs_text_gray(font, cap, label, cov, w, h) != 0) return NULL;
-    for (int i = 0; i < w * h; i++) {
-        const uint32_t v = cov[i];
-        out[i] = 0xFF000000u | v << 16 | v << 8 | v;
-    }
+    if (rs_text_gray(font, cap, label, txt, w, h) != 0) return NULL;
+    /* The texture's alpha shapes the button: a soft shadow outside the outline,
+     * a translucent disc inside, the symbol opaque. Keep it, with the disc's
+     * alpha where the symbol was and the label opaque. */
+    uint32_t disc = 255;
+    for (int i = 0; i < w * h; i++) if (in[i] && orig[i] >> 24 < disc) disc = orig[i] >> 24;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            const int i = y * w + x, tx = x - dx, ty = y - dy;
+            const uint32_t t = tx >= 0 && tx < w && ty >= 0 && ty < h ? txt[ty * w + tx] : 0;
+            const uint32_t v = t > cov[i] ? t : cov[i];
+            uint32_t a = in[i] ? disc : orig[i] >> 24;
+            if (a < t) a = t;
+            out[i] = a << 24 | v << 16 | v << 8 | v;
+        }
     g_pcache[g_pcache_n++].hash = hash;
     return out;
 }
 
-void rs_game_set_prompts(const char *const labels[5], const char *font_path) {
+void rs_game_set_prompts(const char *const labels[7], const char *font_path) {
     if (!g_pmx) g_pmx = SDL_CreateMutex();
     int changed = 0;
     SDL_LockMutex(g_pmx);
