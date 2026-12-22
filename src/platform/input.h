@@ -34,6 +34,7 @@ void rs_input_event(const SDL_Event *e);
 
 /* Accept the keys that waited to be told from echoes of the pad (see input.c). Polling does it too. */
 void rs_input_settle(Uint64 now);
+int  rs_input_pad_in_use(void);                  /* the pad was used last; Esc alone does not change that */
 int  rs_input_key_down(int scancode);             /* held, and not an echo of the pad */
 
 /* Current PSP state: sceCtrl button mask and analog stick (0..255, 128 centre). */

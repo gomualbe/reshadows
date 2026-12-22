@@ -25,6 +25,7 @@ int ui_in_pop(ui_navev *out, Uint64 now);
 /* 1 if a gamepad event belongs to the pad used last (or is not a gamepad event). */
 int ui_in_pad_ok(const SDL_Event *e);
 ui_dev ui_in_device(void);
+void ui_in_ignore_esc(int on);        /* Esc does nothing while on */
 void ui_in_set_device(ui_dev d);
 /* Forget held directions (screen changes, focus loss). */
 void ui_in_release_all(void);

@@ -52,6 +52,14 @@ int main(void) {
     CHECK(rs_input_family() == RS_PAD_KEYBOARD); key(1, ENTER, 11200); CHECK(on(ENTER, 11200)); key(0, ENTER, 11250);
     /* echo first while the keyboard owns the game: taken back at once */
     key(1, ENTER, 12000); btn(1, A, 12010); CHECK(!on(ENTER, 12010));
+    btn(0, A, 12050); key(0, ENTER, 12050);
+    /* Start held: Esc comes with it, long after it, or after its release, and never takes over from the pad */
+    const int ESC = SDL_SCANCODE_ESCAPE, START = SDL_GAMEPAD_BUTTON_START;
+    btn(1, START, 13000); key(1, ESC, 13500); on(ESC, 14000); CHECK(rs_input_pad_in_use());
+    key(0, ESC, 14000); btn(0, START, 14000);
+    key(1, ESC, 14600); on(ESC, 15000); CHECK(rs_input_pad_in_use()); CHECK(rs_input_family() != RS_PAD_KEYBOARD);
+    key(0, ESC, 15000);
+    key(1, SDL_SCANCODE_K, 16000); on(SDL_SCANCODE_K, 16200); CHECK(!rs_input_pad_in_use());
     printf(fails ? "%d failed\n" : "ok\n", fails);
     return fails != 0;
 }

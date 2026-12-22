@@ -40,7 +40,10 @@ Start          Start / Menu         Enter
 Select         Select / View        Backspace
 Analog stick   left stick           W A S D
 D-pad          D-pad                Arrow keys
-Pause menu     R3 or Guide          Esc
+Pause menu     R3 or Guide          Esc (*)
+
+(*) Esc works while you play with the keyboard. With a controller it is ignored, because Steam sends it along
+with Start.
 
 Change any of them in "Comandi" (Controls), from the main menu or the pause menu. Each action takes two
 controller buttons and one key. Steam Deck back buttons can be used too.
@@ -56,7 +59,8 @@ ReShadows is free. If you like it, you can support it at https://ko-fi.com/gomua
 
 CREDITS AND LEGAL
 Built on psprecomp by sp00nznet (MIT). ReShadows is under the MIT license: see LICENSE.txt. Other licenses are
-in THIRD_PARTY_NOTICES.txt. No game data is included. Tenchu is a trademark of its owners; this project is not
+in THIRD_PARTY_NOTICES.txt. The program contains the
+game's code translated for PC; its pictures, sounds, movies and levels are not included and come from your copy. Tenchu is a trademark of its owners; this project is not
 affiliated with or endorsed by them.
 
 IN ITALIANO

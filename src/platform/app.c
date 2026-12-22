@@ -1282,6 +1282,8 @@ int main(int argc, char **argv) {
             }
         }
         capture_tick();
+        /* Start must never open our menu: on the Deck's desktop Steam types Esc with it, whenever it likes. */
+        ui_in_ignore_esc(A.scr == SCR_GAME && rs_input_pad_in_use());
         for (ui_navev ne; run && ui_in_pop(&ne, A.now);) {
             if (A.cap_end_frame == A.frame_no) continue;   /* the press that ended a remap must not also act */
             const int scr0 = A.scr;

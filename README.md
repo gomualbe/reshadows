@@ -10,9 +10,8 @@ Bring your own copy of the game, open the launcher, and play.
 > **Like the project?** It is free and made in my spare time. A coffee on
 > [Ko-fi](https://ko-fi.com/gomualbe) keeps it going. Thank you to our [supporters](SUPPORTERS.md)!
 
-> **Status: work in progress.** The first mission has been played from start to end on Windows and compared with
-> footage of the original. The other missions have not been checked yet, so expect bugs.
-> There is no public release yet.
+> **Status: work in progress.** The first mission has been played from start to end on Steam Deck and
+> Windows, and saving works. The other missions have not been checked yet, so expect bugs.
 
 ## What you get
 
@@ -23,8 +22,9 @@ Bring your own copy of the game, open the launcher, and play.
 - **The launcher works with everything**: pad, keyboard, mouse, trackpad and touch.
 - **Five languages**, for the launcher and the game: English, French, German, Spanish, Italian.
 
-You need your own dump of the **European** UMD (**ULES01237**) as an `.iso`. No game data is included, and no
-other region works.
+You need your own dump of the **European** UMD (**ULES01237**) as an `.iso`. No other
+region works. The packages contain the game's code translated for PC; its pictures, sounds, movies and levels are not
+included and come from your copy.
 
 ## Players
 

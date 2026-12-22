@@ -17,7 +17,7 @@ static ui_dev dev = UI_DEV_PAD;
  * and then it must not open the launcher menu. */
 #define ESC_HOLD_MS 120
 static Uint64 esc_at, pad_btn_at;
-static int esc_pending;
+static int esc_pending, esc_off;
 
 static int slot_of(SDL_JoystickID id) {
     for (int i = 1; i < SLOTS; i++) if (pad_ids[i] == id) return i;
@@ -164,7 +164,7 @@ int ui_in_pop(ui_navev *out, Uint64 now) {
     if (esc_pending && now - esc_at >= ESC_HOLD_MS) {
         esc_pending = 0;
         const Uint64 d = pad_btn_at > esc_at ? pad_btn_at - esc_at : esc_at - pad_btn_at;
-        if (!pad_btn_at || d > ESC_HOLD_MS) emit(NAV_MENU, 0, now);
+        if (!esc_off && (!pad_btn_at || d > ESC_HOLD_MS)) emit(NAV_MENU, 0, now);
     }
     if (rep.dir) {
         if (!(held_mask() & (1u << rep.dir))) rep.dir = 0;
@@ -189,6 +189,8 @@ int ui_in_pad_ok(const SDL_Event *e) {
     }
     return !active_pad || id == active_pad;
 }
+
+void ui_in_ignore_esc(int on) { esc_off = on; }
 
 ui_dev ui_in_device(void) { return dev; }
 void ui_in_set_device(ui_dev d) { dev = d; }

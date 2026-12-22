@@ -55,4 +55,7 @@
   of offsets, so the sentences that name a button are rewritten in RAM the game never uses and the table points there. The game
   looks addresses up when a mission loads: a sentence must keep its place. This replaces the search for symbols in every file
   read, which could also have matched data that is not text.
-- Next: the user plays mission 1 on the Deck; then mission 2.
+- 2026-12-22 the user finished mission 1 on the Deck, saves included. Start still opened our menu at times: Steam types Esc with
+  it, and later than 120 ms when Start is held. While a pad is in use Esc is now ignored during play (R3 and Guide open the
+  menu). Reproduced with the previous package, gone with this one.
+- Earlier plan: the user plays mission 1 on the Deck; then mission 2.

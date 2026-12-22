@@ -122,10 +122,13 @@ static void pad_moved(Uint64 t, int pressed, SDL_JoystickID which) {
 
 static void key_accept(int sc) {
     key_st[sc] = KEY_DOWN;
+    key_new = sc;
+    if (sc == SDL_SCANCODE_ESCAPE) return;      /* Steam types it for Start, perhaps late: it proves no keyboard */
     pad_owner = 0;
     last_family = RS_PAD_KEYBOARD;
-    key_new = sc;
 }
+
+int rs_input_pad_in_use(void) { return pad_owner; }
 
 void rs_input_settle(Uint64 now) {
     for (int i = 0; i < SDL_SCANCODE_COUNT; i++)
