@@ -35,7 +35,7 @@ xattr -cr "$PKG"
 codesign --force --timestamp=none -s - "$RES"/*.dylib "$RES"/gamecode/allegrexrecomp "$RES"/gamecode/cc/lib/*.dylib "$RES"/gamecode/cc/bin/*
 codesign --force --timestamp=none -s - "$PKG/ReShadows.app"
 codesign --verify --deep --strict "$PKG/ReShadows.app"
-cp packaging/README.txt "$PKG/"
+cp packaging/README.txt recomplauncher.json "$PKG/"
 cp LICENSE "$PKG/LICENSE.txt"
 cp THIRD_PARTY_NOTICES.md "$PKG/THIRD_PARTY_NOTICES.txt"
 cp "${FF}LICENSE.txt" "$PKG/FFMPEG-LICENSE.txt"

@@ -31,7 +31,8 @@ void rs_prepare_print_progress(int on) { g_print = on; }
 
 static void set_pct(int pct) {
     if (SDL_SetAtomicInt(&g_pct, pct) == pct || !g_print) return;
-    printf("progress %.2f %s\n", pct / 100.0, rs_prepare_building() ? "Building the game for this PC" : "Copying the game's files");
+    printf("progress %.2f %s\n", pct / 100.0, rs_prepare_building() ? "Building the game for this PC"
+                                              : pct ? "Copying the game's files" : "Checking your copy");
     fflush(stdout);
 }
 
@@ -129,6 +130,27 @@ static int copy_game(const char *iso_path, const char *data, char *err, size_t e
     return 0;
 }
 
+/* <data>/copy.txt: the size and time of the ISO that <data>/disc came from, written once the copy is whole. */
+static void copy_mark_path(char *out, size_t n, const char *data) { SDL_snprintf(out, n, "%s/copy.txt", data); }
+
+static int copy_key(const char *iso_path, char *out, size_t n) {
+    SDL_PathInfo info;
+    if (!SDL_GetPathInfo(iso_path, &info)) return -1;
+    SDL_snprintf(out, n, "%" SDL_PRIu64 " %" SDL_PRIs64 "\n", info.size, info.modify_time);
+    return 0;
+}
+
+static int copied_already(const char *iso_path, const char *data) {
+    char p[1400], key[64];
+    SDL_snprintf(p, sizeof p, "%s/disc/PSP_GAME/SYSDIR/BOOT.BIN", data);
+    if (!SDL_GetPathInfo(p, NULL) || !rs_game_files_available(data) || copy_key(iso_path, key, sizeof key) != 0) return 0;
+    copy_mark_path(p, sizeof p, data);
+    char *was = SDL_LoadFile(p, NULL);
+    const int same = was && !strcmp(was, key);
+    SDL_free(was);
+    return same;
+}
+
 static int g_from;       /* where the build starts on the bar */
 static void build_pct(int pct) { set_pct(g_from + (99 - g_from) * pct / 100); }
 
@@ -143,20 +165,31 @@ static SDL_EnumerationResult SDLCALL old_mark(void *u, const char *dir, const ch
 int rs_prepare(const char *iso_path, const char *data, char *err, size_t errn) {
     SDL_SetAtomicInt(&g_building, 0);
     set_pct(0);
-    if (iso_path) {
+    char path[1400], key[64];
+    const int copy = iso_path && !copied_already(iso_path, data), build = !rs_code_available(data);
+    SDL_EnumerateDirectory(data, old_mark, NULL);       /* gone while the work lasts */
+    if (copy) {
+        copy_mark_path(path, sizeof path, data);
+        SDL_RemovePath(path);
         const int rc = copy_game(iso_path, data, err, errn);
         if (rc) return rc;
+        if (copy_key(iso_path, key, sizeof key) == 0) SDL_SaveFile(path, key, strlen(key));
+    } else if (!rs_game_files_available(data)) {
+        return fail(err, errn, "Premi Gioca e scegli la tua ISO (ULES01237).");
     }
-    if (!rs_code_available(data)) {
-        g_from = iso_path ? 50 : 0;
+    if (build) {
+        g_from = copy ? 50 : 0;
         SDL_SetAtomicInt(&g_building, 1);
         if (rs_code_build(data, build_pct, err, errn) != 0) return -1;
     }
     /* RecompLauncher's "done" file: it carries the version, so an update runs this again. */
-    char path[1400];
-    SDL_EnumerateDirectory(data, old_mark, NULL);
     SDL_snprintf(path, sizeof path, "%s/prepared-%s", data, RS_VERSION);
     if (!SDL_SaveFile(path, "", 0)) return fail(err, errn, "Scrittura dei file del gioco non riuscita (spazio su disco?).");
+    if (!copy && !build && g_print) {       /* RecompLauncher then starts the game without showing a setup window */
+        g_print = 0;
+        printf("progress 1 Already built\n");
+        fflush(stdout);
+    }
     set_pct(100);
     return 0;
 }

@@ -88,8 +88,8 @@ compatible build. Without them the game runs with silent music.
 The reference builds are BtbN's `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1` and
 `ffmpeg-n8.1-latest-linux64-lgpl-shared-8.1`
 (https://github.com/BtbN/FFmpeg-Builds), built with LGPL-only options. These builds are under
-version 3 of the LGPL. The Mac package has FFmpeg 8.1 built from the unmodified source at
-https://ffmpeg.org/releases/ffmpeg-8.1.tar.xz with `scripts/build-ffmpeg-macos.sh`, under version 2.1 or later of the LGPL.
+version 3 of the LGPL. The Mac package has FFmpeg 8.1 built from the unmodified source of its release 8.1 (tag n8.1; also at
+https://ffmpeg.org/releases/ffmpeg-8.1.tar.xz) with `scripts/build-ffmpeg-macos.sh`, under version 2.1 or later of the LGPL.
 FFmpeg source: https://ffmpeg.org/download.html. License: https://ffmpeg.org/legal.html.
 Builds distributed with ReShadows must ship this notice and FFmpeg's LICENSE.
 

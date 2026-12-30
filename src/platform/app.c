@@ -1160,24 +1160,34 @@ static void default_paths(int argc, char **argv) {
     snprintf(A.settings, sizeof A.settings, "%ssettings.cfg", user);
 }
 
-/* reshadows --prepare <iso> [--data dir]: the same preparation, headless, for
- * recomplauncher and scripts. Exit code 0 on success. Prints RecompLauncher's
+/* reshadows --prepare [--game=<iso>] [--data dir]: the same preparation, headless, for recomplauncher and
+ * scripts ("--prepare <iso>" works too). Without the ISO it works from what an earlier run copied, as after
+ * an update. Exit code 0 on success. Prints RecompLauncher's
  * "progress <0..1> <text>" lines, and "wrong-input game <reason>" for a file that is not the game. */
 static int prepare_cli(int argc, char **argv) {
-    for (int i = 1; i + 1 < argc; i++) {
-        if (strcmp(argv[i], "--prepare")) continue;
-        default_paths(argc, argv);
-        char err[256];
-        rs_prepare_print_progress(1);
-        const int rc = rs_prepare(argv[i + 1], A.data, err, sizeof err);
-        rs_i18n_set(rs_i18n_system());
-        if (rc == RS_PREPARE_WRONG_FILE) printf("wrong-input game %s\n", rs_tr(err));
-        fflush(stdout);
-        if (rc != 0) { fprintf(stderr, "prepare: %s\n", rs_tr(err)); return 1; }
-        fprintf(stderr, "prepare: ok, game ready in %s\n", A.data);
-        return 0;
+    const char *iso = NULL;
+    int on = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--prepare")) {
+            on = 1;
+            if (i + 1 < argc && argv[i + 1][0] != '-') iso = argv[i + 1];
+        } else if (!strncmp(argv[i], "--game=", 7) && argv[i][7]) iso = argv[i] + 7;
     }
-    return -1;
+    if (!on) return -1;
+    default_paths(argc, argv);
+    char err[256];
+    rs_prepare_print_progress(1);
+    const int rc = rs_prepare(iso, A.data, err, sizeof err);
+    rs_i18n_set(rs_i18n_system());
+    if (rc == RS_PREPARE_WRONG_FILE) printf("wrong-input game %s\n", rs_tr(err));
+    fflush(stdout);
+    if (rc != 0) { fprintf(stderr, "prepare: %s\n", rs_tr(err)); return 1; }
+    if (!SDL_GetPathInfo(A.settings, NULL)) {   /* RecompLauncher shows this file: it should say what the game will use */
+        settings_load();
+        settings_save();
+    }
+    fprintf(stderr, "prepare: ok, game ready in %s\n", A.data);
+    return 0;
 }
 
 

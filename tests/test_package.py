@@ -32,6 +32,32 @@ class Manifest(unittest.TestCase):
     def test_setup_and_play_use_the_same_program(self):
         self.assertEqual(self.m["prepare"]["program"], self.m["start"]["program"])
 
+    def test_settings_match_the_program(self):
+        source = (REPO / "src/platform/app.c").read_text(encoding="utf-8")
+        table = {k: int(n) for k, n in re.findall(r'\{"(\w+)", "[^"]*", "[^"]*", V_\w+, (\d+),', source)}
+        self.assertTrue(table)
+        keys = set()
+        for setting in self.m["settings"]:
+            (key, default), = setting["defaults"].items()
+            keys.add(key)
+            values = [c["set"][key] for c in setting["choices"]]
+            self.assertEqual(values, [str(i) for i in range(table[key])], key)
+            self.assertIn(default, values, key)
+            self.assertLessEqual(set(setting.get("when", {})), set(table), key)
+        self.assertEqual(keys, set(table))
+        self.assertIn('%ssettings.cfg", user', source)
+        self.assertEqual(self.m["config"][0]["file"], [{"path": "{data}/user/settings.cfg"}])
+
+    def test_play_opens_the_game_without_the_copy(self):
+        self.assertEqual(self.m["start"]["opens"], "game")
+        self.assertNotIn("{input:game}", json.dumps(self.m["start"]))
+        self.assertTrue(self.m["prepare"]["keeps_copy"])
+        self.assertIn("--game={input:game}", self.m["prepare"]["args"])
+
+    def test_every_package_ships_it(self):
+        for script in ("package.py", "package-linux.sh", "package-macos.sh"):
+            self.assertIn("recomplauncher.json", (REPO / "scripts" / script).read_text(encoding="utf-8"), script)
+
 
 class Guard(unittest.TestCase):
     def check(self, name, data=b"x", hashes=()):

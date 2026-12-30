@@ -1,0 +1,43 @@
+# Builds the Mac package (Apple silicon) and keeps it as an artifact. Started by hand; it publishes nothing.
+# The Windows and Linux packages come from scripts/package.py and scripts/package-linux.sh.
+name: Mac package
+on:
+  workflow_dispatch:
+env:
+  LLVM: llvm-mingw-20261202-ucrt-macos-universal
+  LLVM_SHA256: cbf33e0d169989c45f250c01e22f6db85471def1c53474a9b408419de2f2e4fa
+  FFMPEG_TAG: a65b3bfe9dacc3b20597ef199d0afdd8bc8128e2      # the tag object n8.1
+jobs:
+  package:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The compiler the package carries
+        run: |
+          mkdir -p third_party_bin/llvm-mingw-mac
+          curl -fsSLo "$RUNNER_TEMP/llvm.tar.xz" "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/$LLVM.tar.xz"
+          echo "$LLVM_SHA256  $RUNNER_TEMP/llvm.tar.xz" | shasum -a 256 -c
+          tar -xf "$RUNNER_TEMP/llvm.tar.xz" -C third_party_bin/llvm-mingw-mac --strip-components 1
+      - name: FFmpeg
+        run: |
+          git clone -q --depth 1 -b n8.1 https://github.com/FFmpeg/FFmpeg "$RUNNER_TEMP/ffmpeg"
+          test "$(git -C "$RUNNER_TEMP/ffmpeg" rev-parse refs/tags/n8.1)" = "$FFMPEG_TAG"
+          scripts/build-ffmpeg-macos.sh "$RUNNER_TEMP/ffmpeg" > "$RUNNER_TEMP/ffmpeg.log" 2>&1 || { tail -40 "$RUNNER_TEMP/ffmpeg.log"; exit 1; }
+      - name: Package
+        run: scripts/package-macos.sh
+      - name: Unzipped app runs
+        run: |
+          ditto -x -k dist/ReShadows-*-macOS-arm64.zip "$RUNNER_TEMP/pkg"
+          P="$(echo "$RUNNER_TEMP"/pkg/ReShadows-*)"
+          codesign --verify --deep --strict "$P/ReShadows.app"
+          test -f "$P/recomplauncher.json"
+          "$P/ReShadows.app/Contents/Resources/gamecode/cc/bin/clang" --version
+          mkdir "$RUNNER_TEMP/data"
+          # no game here: the setup must start, look for it and say so
+          if "$P/ReShadows.app/Contents/MacOS/reshadows" --prepare --data "$RUNNER_TEMP/data" 2>&1 | tee "$RUNNER_TEMP/out.txt"; then :; fi
+          grep -q "^prepare: .*ULES01237" "$RUNNER_TEMP/out.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReShadows-macOS-arm64
+          path: dist/ReShadows-*-macOS-arm64.zip
+          if-no-files-found: error

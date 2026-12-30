@@ -25,23 +25,26 @@
   "prepare": {
     "program": [
       "reshadows.exe",
+      "ReShadows.app",
       "ReShadows-x86_64.AppImage",
       "AppRun"
     ],
     "args": [
       "--prepare",
-      "{input:game}",
+      "--game={input:game}",
       "--data",
       "{data}"
     ],
     "label": "Checking your copy and building the game for this PC",
     "done": [
-      "{data}/prepared-0.1.0"
-    ]
+      "{data}/prepared-0.1.1"
+    ],
+    "keeps_copy": true
   },
   "start": {
     "program": [
       "reshadows.exe",
+      "ReShadows.app",
       "ReShadows-x86_64.AppImage",
       "AppRun"
     ],
@@ -50,12 +53,314 @@
       "{data}",
       "--screen",
       "game"
-    ]
+    ],
+    "opens": "game"
   },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/user/settings.cfg"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Full Screen",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "fullscreen": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "fullscreen": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen": "1"
+      }
+    },
+    {
+      "id": "renderer",
+      "label": "Rendering",
+      "help": "The GPU allows a higher resolution and widescreen.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Software",
+          "set": {
+            "renderer": "0"
+          }
+        },
+        {
+          "label": "GPU (OpenGL)",
+          "set": {
+            "renderer": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "renderer": "1"
+      }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "help": "What the 3D is drawn at. 1x is the PSP's own.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "1x (480x272)",
+          "set": {
+            "resolution": "0"
+          }
+        },
+        {
+          "label": "2x (960x544)",
+          "set": {
+            "resolution": "1"
+          }
+        },
+        {
+          "label": "3x (1440x816)",
+          "set": {
+            "resolution": "2"
+          }
+        },
+        {
+          "label": "4x (1920x1088)",
+          "set": {
+            "resolution": "3"
+          }
+        }
+      ],
+      "when": {
+        "renderer": "1"
+      },
+      "defaults": {
+        "resolution": "0"
+      }
+    },
+    {
+      "id": "format",
+      "label": "Aspect Ratio",
+      "help": "Widens the 3D picture. Menus stay centred.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Original (480:272)",
+          "set": {
+            "format": "0"
+          }
+        },
+        {
+          "label": "16:9",
+          "set": {
+            "format": "1"
+          }
+        },
+        {
+          "label": "21:9",
+          "set": {
+            "format": "2"
+          }
+        }
+      ],
+      "when": {
+        "renderer": "1"
+      },
+      "defaults": {
+        "format": "0"
+      }
+    },
+    {
+      "id": "smooth",
+      "label": "Picture Scaling",
+      "help": "How the game's picture is enlarged to your screen.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Sharp",
+          "set": {
+            "smooth": "0"
+          }
+        },
+        {
+          "label": "Smooth",
+          "set": {
+            "smooth": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "smooth": "1"
+      }
+    },
+    {
+      "id": "texfilter",
+      "label": "Texture Filter",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Like the original",
+          "set": {
+            "texfilter": "0"
+          }
+        },
+        {
+          "label": "Always smooth",
+          "set": {
+            "texfilter": "1"
+          }
+        },
+        {
+          "label": "Always sharp",
+          "set": {
+            "texfilter": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "texfilter": "0"
+      }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Sound and language",
+      "choices": [
+        {
+          "label": "0%",
+          "set": {
+            "volume": "0"
+          }
+        },
+        {
+          "label": "10%",
+          "set": {
+            "volume": "1"
+          }
+        },
+        {
+          "label": "20%",
+          "set": {
+            "volume": "2"
+          }
+        },
+        {
+          "label": "30%",
+          "set": {
+            "volume": "3"
+          }
+        },
+        {
+          "label": "40%",
+          "set": {
+            "volume": "4"
+          }
+        },
+        {
+          "label": "50%",
+          "set": {
+            "volume": "5"
+          }
+        },
+        {
+          "label": "60%",
+          "set": {
+            "volume": "6"
+          }
+        },
+        {
+          "label": "70%",
+          "set": {
+            "volume": "7"
+          }
+        },
+        {
+          "label": "80%",
+          "set": {
+            "volume": "8"
+          }
+        },
+        {
+          "label": "90%",
+          "set": {
+            "volume": "9"
+          }
+        },
+        {
+          "label": "100%",
+          "set": {
+            "volume": "10"
+          }
+        }
+      ],
+      "defaults": {
+        "volume": "10"
+      }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "help": "The game's texts and the ReShadows menus.",
+      "group": "Sound and language",
+      "choices": [
+        {
+          "label": "English",
+          "set": {
+            "language": "0"
+          }
+        },
+        {
+          "label": "Français",
+          "set": {
+            "language": "1"
+          }
+        },
+        {
+          "label": "Deutsch",
+          "set": {
+            "language": "2"
+          }
+        },
+        {
+          "label": "Español",
+          "set": {
+            "language": "3"
+          }
+        },
+        {
+          "label": "Italiano",
+          "set": {
+            "language": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "language": "0"
+      }
+    }
+  ],
   "saves": [
     "{data}/user/savedata"
   ],
   "folders": {
+    "game": [
+      {
+        "path": "{data}/disc"
+      }
+    ],
     "logs": [
       {
         "path": "{data}/user"
@@ -68,6 +373,9 @@
     },
     "linux": {
       "glibc": "2.38"
+    },
+    "macos": {
+      "version": "11"
     }
   },
   "exit_codes": {

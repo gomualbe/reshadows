@@ -55,7 +55,7 @@ On a Mac only the start of mission 1 has been tried so far.
 
 ### RecompLauncher
 
-The Windows and Linux packages ship `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install it, check
+Every package ships `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install it, check
 your copy, set the game up and back up your saves.
 
 Controls, data folders and troubleshooting are in [packaging/README.txt](packaging/README.txt), also inside every

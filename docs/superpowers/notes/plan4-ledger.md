@@ -76,4 +76,11 @@
   - The game's library did not link: macOS wants libSystem in every library. `gamecode/libSystem.tbd` is a stub, so no SDK is needed.
   - Tried on macOS 26.6 (M-series, 8 threads): setup from the ISO with only the package's compiler, 24 s; the start of mission 1
     with both renderers; FFmpeg loads and the movies open. Not tried: the rest of the mission, saves, controllers, sound by ear.
+- 2026-12-30 RecompLauncher's four rows (Easy Setup, Straight to Game, Game Settings, Cloud Saves), for v0.1.1.
+  - The settings on the game's page are `settings.cfg` itself; the setup writes that file for a new player, so the page shows
+    what the game will use (language and the Deck's resolution are chosen by the program).
+  - `keeps_copy`: after an update the setup works from `<data>/disc`, without the ISO. `copy.txt` names the ISO that is in
+    there (size and time); with the same one and the code built, the answer is "Already built" at once.
+  - The Mac package ships the file too and is built by `.github/workflows/package-macos.yml`, started by hand.
+  - The Windows zip was driven with the file's own arguments, not inside RecompLauncher itself.
 - Earlier plan: the user plays mission 1 on the Deck; then mission 2.
