@@ -1,5 +1,7 @@
 # ReShadows: Tenchu, Shadow Assassins on your PC
 
+**English** · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Italiano](README.it.md)
+
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support%20the%20project-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/gomualbe)
 [![Latest release](https://img.shields.io/github/v/release/gomualbe/reshadows?include_prereleases&label=download)](https://github.com/gomualbe/reshadows/releases)
 
@@ -68,7 +70,8 @@ package.
 
 | Version | What's new |
 |---------|------------|
-| **v0.1.1** | RecompLauncher: Play opens the game directly, settings on the game's page, updates without the `.iso`. |
+| **v0.1.2** | The launcher has a way to support the project: a Ko-fi card with a QR code. READMEs in five languages. |
+| v0.1.1 | RecompLauncher: Play opens the game directly, settings on the game's page, updates without the `.iso`. |
 | v0.1.0 | First public release: mission 1 playable from start to end. |
 
 All downloads: https://github.com/gomualbe/reshadows/releases

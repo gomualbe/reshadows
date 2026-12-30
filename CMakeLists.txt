@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ReShadows VERSION 0.1.1 LANGUAGES C CXX)
+project(ReShadows VERSION 0.1.2 LANGUAGES C CXX)
 
 # Windows: the C runtime is linked in, so players need no Visual C++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

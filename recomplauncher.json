@@ -37,7 +37,7 @@
     ],
     "label": "Checking your copy and building the game for this PC",
     "done": [
-      "{data}/prepared-0.1.1"
+      "{data}/prepared-0.1.2"
     ],
     "keeps_copy": true
   },
