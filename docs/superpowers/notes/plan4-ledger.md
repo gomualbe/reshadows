@@ -83,4 +83,8 @@
     there (size and time); with the same one and the code built, the answer is "Already built" at once.
   - The Mac package ships the file too and is built by `.github/workflows/package-macos.yml`, started by hand.
   - The Windows zip was driven with the file's own arguments, not inside RecompLauncher itself.
+- 2026-12-30 Ko-fi in the launcher (user's request, layout approved on a mock-up): a card with a QR code in the main screen's
+  panel, also while the game is built, and a "Support the project" row in the main and pause menus. The code is a fixed
+  25x25 table for https://ko-fi.com/gomualbe, checked by reading it back from screenshots; another address needs a new table.
+  The same card is in FabStyle. A UI script never opens the browser.
 - Earlier plan: the user plays mission 1 on the Deck; then mission 2.

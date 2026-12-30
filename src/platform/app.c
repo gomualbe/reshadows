@@ -44,7 +44,7 @@
 
 typedef enum { SCR_MAIN, SCR_CONTROLS, SCR_CAPTURE, SCR_GAME, SCR_PAUSE, SCR_SETTINGS } screen;
 typedef enum { CONF_NONE, CONF_APP, CONF_GAME } confirm_kind;
-typedef enum { H_NONE, H_MENU, H_SET, H_TAB, H_HINT, H_PICK, H_OUT, H_CONF, H_CTL, H_PANEL } hit_kind;
+typedef enum { H_NONE, H_MENU, H_SET, H_TAB, H_HINT, H_PICK, H_OUT, H_CONF, H_CTL, H_PANEL, H_SUPPORT } hit_kind;
 
 static const SDL_Color C_TEXT = {242, 240, 234, 255};
 static const SDL_Color C_DIM = {139, 142, 153, 255};
@@ -73,7 +73,6 @@ static struct {
     int has_files;           /* the ISO was copied; the game's code may still be missing */
     int play_after;          /* asked to start the game, which had to be built first */
     int has_game;
-    char status[256];
     Uint64 t0;
     char shot[1024];         /* debug: --shot <file.bmp> saves a frame and quits */
     int shot_frames;
@@ -114,10 +113,11 @@ static struct {
     int cap_end_frame;
 } A = { .fam_force = -1, .hl_ctx = -1 };
 
-static const char *main_items[] = {"Gioca", "Grafica", "Comandi", "Audio e lingua", "Esci"};
-#define MAIN_N 5
-static const char *pause_items[] = {"Riprendi", "Comandi", "Grafica", "Audio e lingua", "Esci dal gioco"};
-#define PAUSE_N 5
+static const char *main_items[] = {"Gioca", "Grafica", "Comandi", "Audio e lingua", "Sostieni il progetto", "Esci"};
+#define MAIN_N 6
+static const char *pause_items[] = {"Riprendi", "Comandi", "Grafica", "Audio e lingua", "Sostieni il progetto", "Esci dal gioco"};
+#define PAUSE_N 6
+#define SUPPORT 4                /* its row in both menus */
 static const char *const TAB_NAMES[3] = {"Grafica", "Audio e lingua", "Comandi"};
 
 /* ---------- settings ---------- */
@@ -472,6 +472,72 @@ static void draw_tabs(int cur) {
     fill(U(100), y + hh + U(6), A.w - U(200), 1, C_LINE);
 }
 
+/* ---------- support ---------- */
+
+#define SUPPORT_URL "https://ko-fi.com/gomualbe"
+static const SDL_Color C_HEART = {255, 94, 91, 255};
+
+/* SUPPORT_URL as a QR code (version 2, 25x25): one row each, the leftmost module in bit 24. */
+static const uint32_t SUPPORT_QR[25] = {
+    0x1fc887f, 0x105bf41, 0x174e75d, 0x175ac5d, 0x174515d, 0x1054f41, 0x1fd557f, 0x0001500, 0x1f7dcaa,
+    0x07a8922, 0x0bcbfbb, 0x162e491, 0x147be57, 0x1b1592a, 0x12f46bb, 0x148c5f1, 0x1d65df4, 0x0016718,
+    0x1fd5557, 0x104b718, 0x175dff4, 0x175a0df, 0x175530d, 0x105c7f9, 0x1fdbc3f};
+
+static void support_open(void) {
+    if (getenv("RS_UI_LOG")) fprintf(stderr, "[ui] support\n");
+    if (A.scripted) return;           /* a UI test opens no browser */
+    if (!SDL_OpenURL(SUPPORT_URL)) fprintf(stderr, "support: %s\n", SDL_GetError());
+}
+
+/* The font has no heart: drawn once, smoothed over 4x4 samples per pixel. */
+static void draw_heart(float x, float y, float s, SDL_Color c) {
+    enum { N = 48 };
+    static SDL_Texture *t;
+    if (!t) {
+        static uint32_t px[N * N];
+        for (int i = 0; i < N * N * 16; i++) {
+            const int sx = i % (N * 4), sy = i / (N * 4);
+            const float a = (sx + 0.5f) / (N * 2) * 1.18f - 1.18f, b = 1.25f - (sy + 0.5f) / (N * 2) * 1.14f, k = a * a + b * b - 1;
+            if (k * k * k - a * a * b * b * b <= 0) px[sy / 4 * N + sx / 4] += 1;
+        }
+        for (int i = 0; i < N * N; i++) px[i] = (px[i] * 255 / 16) << 24 | 0xFFFFFF;
+        t = SDL_CreateTexture(A.r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, N, N);
+        if (!t) return;
+        SDL_UpdateTexture(t, NULL, px, N * 4);
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    }
+    SDL_SetTextureColorMod(t, c.r, c.g, c.b);
+    const SDL_FRect d = R(x, y, s, s);
+    SDL_RenderTexture(A.r, t, NULL, &d);
+}
+
+/* The Ko-fi card, SUPPORT_H high; a click opens the page. The code is for a phone: in the Deck's game mode a browser is awkward. */
+#define SUPPORT_H U(195)
+static void draw_support(float x, float y, float w) {
+    static const char *const LINE[3] = {"È gratuito e fatto nel tempo libero.", "Offrimi un caffè: inquadra il codice", "o apri ko-fi.com/gomualbe"};
+    const float h = SUPPORT_H, tx = x + U(34);
+    const SDL_FRect r = R(x, y, w, h);
+    fillr(r, hov(r) ? (SDL_Color){38, 31, 41, 255} : (SDL_Color){27, 24, 32, 255});
+    stroker(r, (SDL_Color){60, 40, 48, 255});
+    fill(x, y, U(5), h, C_HEART);
+    hit_add(r, H_SUPPORT, 0, 0);
+
+    float tw = 0;
+    for (int i = 0; i < 3; i++) tw = SDL_max(tw, rs_text_width(A.f_small, LINE[i]));
+    /* whole pixels per module, 3 modules of white around; smaller where the text needs the room */
+    int m = (int)(U(172) / 31);
+    while (m > 3 && tx + tw + U(16) > x + w - U(14) - 31 * m) m--;
+    if (m < 1) m = 1;
+    const float q = 31.0f * m, qx = SDL_floorf(x + w - U(14) - q), qy = SDL_floorf(y + (h - q) / 2);
+    fill(qx, qy, q, q, (SDL_Color){255, 255, 255, 255});
+    for (int i = 0; i < 25 * 25; i++)
+        if (SUPPORT_QR[i / 25] >> (24 - i % 25) & 1) fill(qx + (3 + i % 25) * m, qy + (3 + i / 25) * m, m, m, (SDL_Color){0, 0, 0, 255});
+
+    draw_heart(tx, y + U(26), U(28), C_HEART);
+    rs_text(A.f_small, tx + U(42), y + U(24), "Ti piace ReShadows?", C_TEXT);
+    for (int i = 0; i < 3; i++) rs_text(A.f_small, tx, y + U(72 + 34 * i), LINE[i], i == 2 ? (SDL_Color){255, 150, 145, 255} : C_DIM);
+}
+
 /* Vertical menu (main, pause). */
 static void draw_menu(float x, float y, float w, const char **items, int n, int sel) {
     const float row = U(74);
@@ -482,7 +548,8 @@ static void draw_menu(float x, float y, float w, const char **items, int n, int 
         const int active = i == sel;
         SDL_Color c = active ? C_TEXT : (i == n - 1 ? C_FAINT : C_MENU);
         if (i == 0 && !A.has_game && A.scr == SCR_MAIN && !active) c = C_FAINT;
-        text_mid(A.f_menu, x + U(26), r, items[i], c);
+        if (i == SUPPORT) draw_heart(x + U(26), r.y + (r.h - U(26)) / 2, U(26), active ? C_TEXT : C_HEART);
+        text_mid(A.f_menu, x + U(i == SUPPORT ? 64 : 26), r, items[i], c);
     }
 }
 
@@ -631,11 +698,15 @@ static void draw_main(int w, int h) {
         rs_text(A.f_menu, tx, ty, "Audio e lingua", C_TEXT);
         rs_text(A.f_small, tx, ty + 1.6f * lh, "Inglese, francese, tedesco, spagnolo, italiano.", C_DIM);
         rs_text(A.f_small, tx, ty + 2.6f * lh, "E il volume del gioco.", C_DIM);
+    } else if (A.sel == SUPPORT) {
+        rs_text(A.f_menu, tx, ty, "Sostieni il progetto", C_TEXT);
+        rs_text(A.f_small, tx, ty + 1.6f * lh, "Apre la pagina Ko-fi nel browser.", C_DIM);
+        rs_text(A.f_small, tx, ty + 2.6f * lh, "Oppure inquadra il codice col telefono.", C_DIM);
     } else {
         rs_text(A.f_menu, tx, ty, "Esci", C_TEXT);
         rs_text(A.f_small, tx, ty + 1.6f * lh, "Chiude ReShadows (ti chiediamo conferma).", C_DIM);
     }
-    if (A.status[0]) rs_text(A.f_small, tx, py + ph - 60 * u, A.status, C_RED);
+    draw_support(px, py + ph - SUPPORT_H, pw);
     const hint hs[] = {{NAV_OK, "Seleziona", 0}, {NAV_BACK, "Esci", 0}};
     draw_hints(hs, 2);
 }
@@ -782,6 +853,7 @@ static void draw_pause(int w, int h) {
     fill(0, 0, 6 * u, (float)h, C_RED);
     rs_text(A.f_small, 110 * u, 300 * u, "PAUSA", C_FAINT);
     draw_menu(100 * u, 380 * u, 640 * u, pause_items, PAUSE_N, A.sel);
+    if (A.sel == SUPPORT) draw_support(A.w * 0.52f, 380 * u, A.w * 0.48f - 100 * u);
     const hint hs[] = {{NAV_OK, "Seleziona", 0}, {NAV_BACK, "Riprendi", 0}};
     draw_hints(hs, 2);
 }
@@ -908,7 +980,8 @@ static int do_nav(ui_nav n, int rep, int ptr) {
             } else if (A.sel == 1) open_tab(0, SCR_MAIN);
             else if (A.sel == 2) open_tab(2, SCR_MAIN);
             else if (A.sel == 3) open_tab(1, SCR_MAIN);
-            else if (A.sel == 4) { A.conf = CONF_APP; A.conf_sel = 1; }
+            else if (A.sel == SUPPORT) support_open();
+            else { A.conf = CONF_APP; A.conf_sel = 1; }
         }
         break;
     case SCR_SETTINGS: {
@@ -950,6 +1023,7 @@ static int do_nav(ui_nav n, int rep, int ptr) {
             else if (A.sel == 1) open_tab(2, SCR_PAUSE);
             else if (A.sel == 2) open_tab(0, SCR_PAUSE);
             else if (A.sel == 3) open_tab(1, SCR_PAUSE);
+            else if (A.sel == SUPPORT) support_open();
             else { A.conf = CONF_GAME; A.conf_sel = 1; }
         }
         break;
@@ -991,6 +1065,7 @@ static int hit_activate(const hit *h) {
         run = do_nav(h->b == 1 ? NAV_LEFT : h->b == 2 ? NAV_RIGHT : NAV_OK, 0, 1);
         break;
     case H_TAB: if (!A.conf && !A.pk_open && A.scr != SCR_CAPTURE) switch_tab(h->a); break;
+    case H_SUPPORT: support_open(); break;
     case H_HINT: case H_OUT: run = do_nav((ui_nav)h->a, 0, 1); break;
     default: break;
     }

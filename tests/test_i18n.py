@@ -32,7 +32,7 @@ class I18n(unittest.TestCase):
         known = {x[0] for x in rows()}
         app = (SRC / "app.c").read_text(encoding="utf-8")
         used = set()
-        for m in re.finditer(r"(?:main_items|pause_items|TAB_NAMES|V_YESNO|V_SMOOTH|V_TEXF|V_ASP)\[\w*\] = \{(.*?)\};", app):
+        for m in re.finditer(r"(?:main_items|pause_items|LINE|TAB_NAMES|V_YESNO|V_SMOOTH|V_TEXF|V_ASP)\[\w*\] = \{(.*?)\};", app):
             used |= set(re.findall(STR, m[1]))
         for m in re.finditer(r'\{"\w+", ' + STR + ", " + STR + ", V_", app):
             used |= {m[1], m[2]}
