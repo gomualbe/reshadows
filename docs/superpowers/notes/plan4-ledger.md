@@ -90,4 +90,9 @@
 - 2026-12-30 v0.1.2 published: the Ko-fi card and READMEs in fr, de, es, it. A change to README.md's player part goes into the
   translations too; tests/test_readmes.py fails when links, commands or releases differ. Windows and Linux packages driven
   through setup and play, the browser seen opening the page on Windows; Mac built and started on GitHub only.
+- 2026-12-30 v0.1.3: `.cso`, `.zso` and `.chd` besides `.iso`, all through `src/platform/disc.c`, told apart by content. libchdr
+  v0.3.0 (BSD) is fetched like SDL; its miniz unpacks `.cso`. The ISO 9660 walk moved out of psprecomp's `container.c`, whose
+  change would have made every player's game build again. Checked with the real disc: the ISO, a CSO and two CHDs (`createdvd`,
+  `createcd`) give the same 1497 files. RecompLauncher refuses compressed files under `check.iso9660` and unless the label
+  names their extensions: hence `ids` (which it does not read for the PSP) and the long label. PSN `.pbp` needs keys: no.
 - Earlier plan: the user plays mission 1 on the Deck; then mission 2.

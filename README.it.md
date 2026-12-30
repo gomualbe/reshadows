@@ -24,7 +24,7 @@ Prendi la tua copia del gioco, apri il launcher e gioca.
 - **Il launcher funziona con tutto**: pad, tastiera, mouse, trackpad e touch.
 - **Cinque lingue**, per il launcher e per il gioco: inglese, francese, tedesco, spagnolo, italiano.
 
-Ti serve il tuo dump della UMD **europea** (**ULES01237**) come `.iso`. Le altre
+Ti serve il tuo dump della UMD **europea** (**ULES01237**) come `.iso`, `.cso`, `.zso` o `.chd`. Le altre
 regioni non funzionano. I pacchetti non contengono dati del gioco né codice del gioco: il launcher lo genera dalla tua copia, una volta sola.
 Ci vuole meno di un minuto su un PC veloce e di più su Steam Deck, e si ripete dopo alcuni aggiornamenti.
 
@@ -34,7 +34,7 @@ Ci vuole meno di un minuto su un PC veloce e di più su Steam Deck, e si ripete 
 
 1. Scarica `ReShadows-v<version>-Linux-x64.AppImage` e rendilo eseguibile (Proprietà > Permessi).
 2. Aprilo. Su Steam Deck puoi aggiungerlo a Steam come gioco non-Steam.
-3. Scegli **Gioca** e seleziona il tuo `.iso`. La prima volta, i file del gioco vengono copiati da lì.
+3. Scegli **Gioca** e seleziona la tua copia. La prima volta, i file del gioco vengono copiati da lì.
 
 L'AppImage richiede glibc 2.38 o successiva (SteamOS 3.7, Ubuntu 24.04 o più recenti).
 
@@ -42,7 +42,7 @@ L'AppImage richiede glibc 2.38 o successiva (SteamOS 3.7, Ubuntu 24.04 o più re
 
 1. Scarica `ReShadows-v<version>-Windows-x64.zip` ed estrailo in una cartella in cui puoi scrivere.
 2. Apri `reshadows.exe`.
-3. Scegli **Gioca** e seleziona il tuo `.iso`.
+3. Scegli **Gioca** e seleziona la tua copia.
 
 ### macOS
 
@@ -50,13 +50,13 @@ Per Mac con Apple silicon (M1 o successivo), macOS 11 o successivo.
 
 1. Scarica `ReShadows-v<version>-macOS-arm64.zip`, estrailo e sposta **ReShadows** in Applicazioni.
 2. Aprilo. L'app non è notarizzata da Apple, quindi macOS la blocca al primo avvio: apri Impostazioni di Sistema > Privacy e Sicurezza, premi **Apri comunque** accanto a ReShadows e conferma.
-3. Scegli **Gioca** e seleziona il tuo `.iso`.
+3. Scegli **Gioca** e seleziona la tua copia.
 
 Su Mac è stato provato solo l'inizio della missione 1.
 
 ### RecompLauncher
 
-ReShadows può essere installato anche tramite [RecompLauncher](https://recomplauncher.com): ogni pacchetto include `recomplauncher.json`. RecompLauncher controlla la tua copia, configura il gioco e fa un backup dei tuoi salvataggi. «Gioca» avvia il gioco direttamente, e le impostazioni si trovano nella pagina del gioco. Dopo un aggiornamento la configurazione non richiede più il tuo `.iso`.
+ReShadows può essere installato anche tramite [RecompLauncher](https://recomplauncher.com): ogni pacchetto include `recomplauncher.json`. RecompLauncher controlla la tua copia, configura il gioco e fa un backup dei tuoi salvataggi. «Gioca» avvia il gioco direttamente, e le impostazioni si trovano nella pagina del gioco. Dopo un aggiornamento la configurazione non richiede più la tua copia.
 
 ### Aiuto
 
@@ -66,7 +66,8 @@ Controlli, cartelle dei dati e risoluzione dei problemi sono in [packaging/READM
 
 | Versione | Novità |
 |----------|--------|
-| **v0.1.2** | Dal launcher si può sostenere il progetto: un riquadro Ko-fi con codice QR. README in cinque lingue. |
+| **v0.1.3** | Funzionano anche le copie compresse: `.chd`, `.cso` e `.zso`, oltre a `.iso`. |
+| v0.1.2 | Dal launcher si può sostenere il progetto: un riquadro Ko-fi con codice QR. README in cinque lingue. |
 | v0.1.1 | RecompLauncher: «Gioca» avvia il gioco direttamente, impostazioni nella pagina del gioco, aggiornamenti senza `.iso`. |
 | v0.1.0 | Prima versione pubblica: missione 1 giocabile dall'inizio alla fine. |
 

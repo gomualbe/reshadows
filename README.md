@@ -24,7 +24,7 @@ Bring your own copy of the game, open the launcher, and play.
 - **The launcher works with everything**: pad, keyboard, mouse, trackpad and touch.
 - **Five languages**, for the launcher and the game: English, French, German, Spanish, Italian.
 
-You need your own dump of the **European** UMD (**ULES01237**) as an `.iso`. No other
+You need your own dump of the **European** UMD (**ULES01237**) as an `.iso`, `.cso`, `.zso` or `.chd` file. No other
 region works. The packages hold no game data and none of the game's code: the launcher makes it from your copy, once. That
 takes under a minute on a fast PC and longer on a Steam Deck, and again after some updates.
 
@@ -34,7 +34,7 @@ takes under a minute on a fast PC and longer on a Steam Deck, and again after so
 
 1. Get `ReShadows-v<version>-Linux-x64.AppImage` and make it executable (Properties > Permissions).
 2. Open it. On Steam Deck you can add it to Steam as a non-Steam game.
-3. Choose **Play** and pick your `.iso`. The first time, the game's files are copied from it.
+3. Choose **Play** and pick your copy. The first time, the game's files are copied from it.
 
 The AppImage needs glibc 2.38 or later (SteamOS 3.7, Ubuntu 24.04, or newer).
 
@@ -42,7 +42,7 @@ The AppImage needs glibc 2.38 or later (SteamOS 3.7, Ubuntu 24.04, or newer).
 
 1. Get `ReShadows-v<version>-Windows-x64.zip` and unzip it anywhere you can write.
 2. Open `reshadows.exe`.
-3. Choose **Play** and pick your `.iso`.
+3. Choose **Play** and pick your copy.
 
 ### macOS
 
@@ -51,7 +51,7 @@ For Macs with Apple silicon (M1 or later), macOS 11 or later.
 1. Get `ReShadows-v<version>-macOS-arm64.zip`, unzip it and move **ReShadows** to Applications.
 2. Open it. The app is not notarized by Apple, so macOS stops it the first time: open System Settings > Privacy &
    Security, press **Open Anyway** next to ReShadows, and confirm.
-3. Choose **Play** and pick your `.iso`.
+3. Choose **Play** and pick your copy.
 
 On a Mac only the start of mission 1 has been tried so far.
 
@@ -59,7 +59,7 @@ On a Mac only the start of mission 1 has been tried so far.
 
 ReShadows can also be installed from [RecompLauncher](https://recomplauncher.com): every package ships
 `recomplauncher.json`. It checks your copy, sets the game up and backs up your saves. Play opens the game directly, and
-the settings are on the game's page. After an update the setup no longer needs your `.iso`.
+the settings are on the game's page. After an update the setup no longer needs your copy.
 
 ### Help
 
@@ -70,7 +70,8 @@ package.
 
 | Version | What's new |
 |---------|------------|
-| **v0.1.2** | The launcher has a way to support the project: a Ko-fi card with a QR code. READMEs in five languages. |
+| **v0.1.3** | Compressed copies work too: `.chd`, `.cso` and `.zso`, besides `.iso`. |
+| v0.1.2 | The launcher has a way to support the project: a Ko-fi card with a QR code. READMEs in five languages. |
 | v0.1.1 | RecompLauncher: Play opens the game directly, settings on the game's page, updates without the `.iso`. |
 | v0.1.0 | First public release: mission 1 playable from start to end. |
 
@@ -91,7 +92,7 @@ trademark of its owners; this project is not affiliated with or endorsed by them
 See [AGENT.md](AGENT.md) for the rules and [docs/superpowers](docs/superpowers) for the specs, plans and open
 items.
 
-The game's code is never part of a build: the launcher recompiles it from the player's `.iso` with what is in its
+The game's code is never part of a build: the launcher recompiles it from the player's copy with what is in its
 `gamecode` folder ([design](docs/superpowers/specs/2026-12-22-build-on-the-players-pc-design.md)). A development build
 uses the `clang` on your PATH for that, unless `gamecode/cc` holds the compiler the packages carry.
 

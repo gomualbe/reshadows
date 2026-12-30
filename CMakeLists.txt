@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ReShadows VERSION 0.1.2 LANGUAGES C CXX)
+project(ReShadows VERSION 0.1.3 LANGUAGES C CXX)
 
 # Windows: the C runtime is linked in, so players need no Visual C++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -24,7 +24,15 @@ FetchContent_Declare(SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
     GIT_TAG release-3.4.22
     GIT_SHALLOW TRUE)
-FetchContent_MakeAvailable(SDL3)
+# libchdr (BSD): discs kept as .chd. Its miniz unpacks .cso too.
+set(CHDR_WANT_TESTS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(chdr
+    GIT_REPOSITORY https://github.com/rtissera/libchdr.git
+    GIT_TAG v0.3.0
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(SDL3 chdr)
+get_target_property(RS_MINIZ_DIR miniz SOURCE_DIR)
+target_include_directories(miniz INTERFACE "${RS_MINIZ_DIR}")
 
 # The game's code is not built here: the launcher makes it on the player's PC (src/platform/build.c) with what is in
 # gamecode/. RS_CODE_ID changes when anything that shapes the result does, and then players' copies are made again.
@@ -52,8 +60,8 @@ file(STRINGS gamecode/exports.def RS_EXPORTS REGEX "^    ")
 
 add_executable(reshadows WIN32
     src/platform/app.c src/platform/uinput.c src/platform/uiscript.c src/platform/game.c src/platform/input.c src/platform/text.c src/platform/i18n.c
-    src/platform/prepare.c src/platform/build.c
-    # psprecomp's ISO9660 and PRX relocation, for preparing from the player's ISO
+    src/platform/prepare.c src/platform/disc.c src/platform/build.c
+    # psprecomp's PRX relocation, for preparing from the player's copy
     third_party/psprecomp/tools/allegrexrecomp/container.c
     third_party/psprecomp/tools/allegrexrecomp/decode.c)
 target_include_directories(reshadows PRIVATE third_party/stb third_party/psprecomp/tools/allegrexrecomp)
@@ -66,7 +74,7 @@ if(WIN32)
     # the icon, and a manifest that makes UTF-8 the code page: fopen() then takes any player's path
     target_sources(reshadows PRIVATE packaging/windows/reshadows.rc packaging/windows/reshadows.manifest)
 endif()
-target_link_libraries(reshadows PRIVATE psprecomp SDL3::SDL3-static)
+target_link_libraries(reshadows PRIVATE psprecomp SDL3::SDL3-static chdr-static miniz)
 # The game's library calls the runtime inside this program: keep and export what it uses.
 if(WIN32)
     target_sources(reshadows PRIVATE gamecode/exports.def)
@@ -140,3 +148,13 @@ enable_testing()
 add_executable(test_input EXCLUDE_FROM_ALL tests/test_input.c src/platform/input.c)
 target_link_libraries(test_input PRIVATE SDL3::SDL3-static)
 add_test(NAME input COMMAND test_input)
+# made-up discs of every kind; --target test_disc
+find_package(Python3 COMPONENTS Interpreter)
+add_executable(test_disc EXCLUDE_FROM_ALL tests/test_disc.c src/platform/disc.c)
+target_link_libraries(test_disc PRIVATE chdr-static miniz)
+if(MSVC)
+    target_compile_definitions(test_disc PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+if(Python3_FOUND)
+    add_test(NAME disc COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/disc_images.py $<TARGET_FILE:test_disc>)
+endif()

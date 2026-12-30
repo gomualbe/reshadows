@@ -640,8 +640,8 @@ static void SDLCALL iso_chosen(void *unused, const char *const *files, int filte
 }
 
 static void choose_iso(void) {
-    static SDL_DialogFileFilter f[] = { { NULL, "iso" } };
-    f[0].name = rs_tr("Immagine UMD (ISO)");
+    static SDL_DialogFileFilter f[] = { { NULL, "iso;cso;ciso;zso;chd" } };
+    f[0].name = rs_tr("Immagine UMD (ISO, CSO, CHD)");
     SDL_ShowOpenFileDialog(iso_chosen, NULL, A.win, f, 1, NULL, false);
 }
 
@@ -676,13 +676,13 @@ static void draw_main(int w, int h) {
             fill(tx, ty + 1.8f * lh, bw, 10 * u, (SDL_Color){34, 37, 50, 255});
             fill(tx, ty + 1.8f * lh, bw * (float)pct / 100.0f, 10 * u, C_RED);
             rs_text(A.f_small, tx, ty + 2.6f * lh, rs_prepare_building() ? "Costruisco il gioco per questo PC."
-                                                                : "Copio i file dalla tua ISO. Non serve altro.", C_DIM);
+                                                                : "Copio i file dalla tua copia. Non serve altro.", C_DIM);
             if (rs_prepare_building()) rs_text(A.f_small, tx, ty + 3.6f * lh, "Serve solo la prima volta e dopo alcuni aggiornamenti.", C_DIM);
         } else {
             rs_text(A.f_menu, tx, ty, A.has_game ? "Pronto a giocare" : A.has_files ? "Manca un passaggio" : "Gioco non trovato", C_TEXT);
             rs_text(A.f_small, tx, ty + 1.6f * lh, A.has_game ? "La tua copia è stata verificata."
                                                           : A.has_files ? "Premi Gioca per costruire il gioco su questo PC."
-                                                          : "Premi Gioca e scegli la tua ISO (ULES01237).", C_DIM);
+                                                          : "Premi Gioca e scegli la tua copia (ISO, CSO o CHD).", C_DIM);
             rs_text(A.f_small, tx, ty + 2.6f * lh, A.prep_err[0] ? A.prep_err : "Il gioco parte in questa finestra.",
                     A.prep_err[0] ? C_RED : C_DIM);
         }

@@ -6,19 +6,24 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Tenchu: Shadow Assassins UMD image (Europe, ULES01237)",
-      "help": "An .iso dump of your own European UMD. ReShadows is a free project: support it at ko-fi.com/gomualbe",
+      "label": "Your Tenchu: Shadow Assassins UMD image (.iso, .cso, .zso or .chd; Europe, ULES01237)",
+      "help": "A dump of your own European UMD. ReShadows is a free project: support it at ko-fi.com/gomualbe",
       "role": "game",
       "formats": [
         {
           "type": "file",
           "extensions": [
-            "iso"
+            "iso",
+            "cso",
+            "zso",
+            "chd"
           ]
         }
       ],
       "check": {
-        "iso9660": "UMD_DATA.BIN"
+        "ids": [
+          "ULES-01237"
+        ]
       }
     }
   ],
@@ -37,7 +42,7 @@
     ],
     "label": "Checking your copy and building the game for this PC",
     "done": [
-      "{data}/prepared-0.1.2"
+      "{data}/prepared-0.1.3"
     ],
     "keeps_copy": true
   },
