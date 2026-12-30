@@ -35,7 +35,7 @@ jobs:
           mkdir "$RUNNER_TEMP/data"
           # no game here: the setup must start, look for it and say so
           if "$P/ReShadows.app/Contents/MacOS/reshadows" --prepare --data "$RUNNER_TEMP/data" 2>&1 | tee "$RUNNER_TEMP/out.txt"; then :; fi
-          grep -q "^prepare: .*ULES01237" "$RUNNER_TEMP/out.txt"
+          grep -q "^prepare: Press Play and choose your copy" "$RUNNER_TEMP/out.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: ReShadows-macOS-arm64
