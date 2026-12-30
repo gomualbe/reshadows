@@ -52,7 +52,7 @@ static const struct { const char *it, *en, *fr, *de, *es; } T[] = {
     {"La tua copia è stata verificata.", "Your copy has been verified.", "Votre copie a été vérifiée.",
      "Deine Kopie wurde überprüft.", "Tu copia ha sido verificada."},
     {"Premi Gioca e scegli la tua copia (ISO, CSO o CHD).", "Press Play and choose your copy (ISO, CSO or CHD).",
-     "Appuyez sur Jouer et choisissez votre copie (ISO, CSO ou CHD).", "Wähle Spielen und dann deine Kopie (ISO, CSO oder CHD).",
+     "Jouer, puis choisissez votre copie (ISO, CSO, CHD).", "Spielen, dann deine Kopie wählen (ISO, CSO, CHD).",
      "Pulsa Jugar y elige tu copia (ISO, CSO o CHD)."},
     {"Il gioco parte in questa finestra.", "The game starts in this window.", "Le jeu démarre dans cette fenêtre.",
      "Das Spiel startet in diesem Fenster.", "El juego se inicia en esta ventana."},
