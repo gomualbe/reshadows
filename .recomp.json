@@ -1,0 +1,17 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Tenchu: Shadow Assassins",
+  "wikidata": "Q3517968",
+  "system": "PSP",
+  "type": "recomp",
+  "project": "ReShadows",
+  "status": "in-progress",
+  "original": {"region": "Europe", "serial": "ULES01237"},
+  "targets": ["Windows", "Linux", "Steam Deck", "macOS"],
+  "toolchain": "psprecomp",
+  "approach": "Static recompilation to C, built on the player's computer from their own copy",
+  "launchers": [{"path": "recomplauncher.json", "format": "RecompLauncher"}],
+  "maintainers": [{"name": "gomualbe", "link": "https://github.com/gomualbe"}],
+  "links": [{"label": "Ko-fi", "url": "https://ko-fi.com/gomualbe"}],
+  "notes": "The first mission has been played from start to end and saving works. Later missions are not checked yet. On macOS only the start of mission 1 has been tried."
+}
