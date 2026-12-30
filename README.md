@@ -32,7 +32,7 @@ takes under a minute on a fast PC and longer on a Steam Deck, and again after so
 
 1. Get `ReShadows-v<version>-Linux-x64.AppImage` and make it executable (Properties > Permissions).
 2. Open it. On Steam Deck you can add it to Steam as a non-Steam game.
-3. Choose **Gioca** (Play) and pick your `.iso`. The first time, the game's files are copied from it.
+3. Choose **Play** and pick your `.iso`. The first time, the game's files are copied from it.
 
 The AppImage needs glibc 2.38 or later (SteamOS 3.7, Ubuntu 24.04, or newer).
 
@@ -40,7 +40,7 @@ The AppImage needs glibc 2.38 or later (SteamOS 3.7, Ubuntu 24.04, or newer).
 
 1. Get `ReShadows-v<version>-Windows-x64.zip` and unzip it anywhere you can write.
 2. Open `reshadows.exe`.
-3. Choose **Gioca** (Play) and pick your `.iso`.
+3. Choose **Play** and pick your `.iso`.
 
 ### macOS
 
@@ -49,17 +49,29 @@ For Macs with Apple silicon (M1 or later), macOS 11 or later.
 1. Get `ReShadows-v<version>-macOS-arm64.zip`, unzip it and move **ReShadows** to Applications.
 2. Open it. The app is not notarized by Apple, so macOS stops it the first time: open System Settings > Privacy &
    Security, press **Open Anyway** next to ReShadows, and confirm.
-3. Choose **Gioca** (Play) and pick your `.iso`.
+3. Choose **Play** and pick your `.iso`.
 
 On a Mac only the start of mission 1 has been tried so far.
 
 ### RecompLauncher
 
-Every package ships `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install it, check
-your copy, set the game up and back up your saves.
+ReShadows can also be installed from [RecompLauncher](https://recomplauncher.com): every package ships
+`recomplauncher.json`. It checks your copy, sets the game up and backs up your saves. Play opens the game directly, and
+the settings are on the game's page. After an update the setup no longer needs your `.iso`.
+
+### Help
 
 Controls, data folders and troubleshooting are in [packaging/README.txt](packaging/README.txt), also inside every
 package.
+
+## Releases
+
+| Version | What's new |
+|---------|------------|
+| **v0.1.1** | RecompLauncher: Play opens the game directly, settings on the game's page, updates without the `.iso`. |
+| v0.1.0 | First public release: mission 1 playable from start to end. |
+
+All downloads: https://github.com/gomualbe/reshadows/releases
 
 ## Credits
 
