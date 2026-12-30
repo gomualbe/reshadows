@@ -87,4 +87,7 @@
   panel, also while the game is built, and a "Support the project" row in the main and pause menus. The code is a fixed
   25x25 table for https://ko-fi.com/gomualbe, checked by reading it back from screenshots; another address needs a new table.
   The same card is in FabStyle. A UI script never opens the browser.
+- 2026-12-30 v0.1.2 published: the Ko-fi card and READMEs in fr, de, es, it. A change to README.md's player part goes into the
+  translations too; tests/test_readmes.py fails when links, commands or releases differ. Windows and Linux packages driven
+  through setup and play, the browser seen opening the page on Windows; Mac built and started on GitHub only.
 - Earlier plan: the user plays mission 1 on the Deck; then mission 2.
